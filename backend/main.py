@@ -1,13 +1,17 @@
 import logging
 import os
+import sys
 import time
 import uuid
 from dotenv import load_dotenv
 from google import genai
+from google.genai import errors as genai_errors
 
 from pydantic import BaseModel, Field
 from io import BytesIO
 from pathlib import Path
+
+import re
 
 import pytesseract
 
@@ -22,6 +26,12 @@ from pypdf import PdfReader
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
 logger = logging.getLogger("uvicorn.error")
+
+# rag/ sits next to this file; make it importable whether the server is
+# started as `uvicorn main:app` (in backend/) or `uvicorn backend.main:app`.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rag.embeddings import embed_query  # noqa: E402
+from rag.retriever import KnowledgeIndex, Passage  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Configurable contact information (FR-27m, FR-27q)
@@ -74,6 +84,8 @@ MAX_PDF_PAGES = 20
 # ---------------------------------------------------------------------------
 chat_sessions: dict[str, list[dict[str, str]]] = {}
 session_last_active: dict[str, float] = {}
+# Platform sessions remember the role so follow-up questions search again.
+session_roles: dict[str, str] = {}
 
 # Sessions (and the document text inside them) are dropped after this much
 # inactivity, even if the browser never sent a delete request (FR-27i, FR-27l).
@@ -87,6 +99,7 @@ def purge_expired_sessions() -> None:
     ]:
         chat_sessions.pop(session_id, None)
         session_last_active.pop(session_id, None)
+        session_roles.pop(session_id, None)
 
 
 def create_session(history: list[dict[str, str]]) -> str:
@@ -110,8 +123,39 @@ def get_gemini_client():
     return genai.Client(api_key=api_key)
 
 
-def get_model_name() -> str:
-    return os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+def get_model_names() -> list[str]:
+    """The configured model first, then fallbacks used when it is overloaded."""
+    primary = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+    fallbacks = os.getenv(
+        "GEMINI_FALLBACK_MODELS",
+        "gemini-3-flash-preview,gemini-3.5-flash,gemini-flash-lite-latest",
+    )
+    names = [primary] + [m.strip() for m in fallbacks.split(",") if m.strip()]
+    return list(dict.fromkeys(names))
+
+
+def generate_with_fallback(client, contents: str):
+    """
+    Call Gemini, moving to the next model when one is temporarily unavailable
+    (503 high demand, 429 rate limit, 404 retired model).
+    Returns (response, model_name).
+    """
+    last_error: Exception | None = None
+
+    for model in get_model_names():
+        try:
+            return (
+                client.models.generate_content(model=model, contents=contents),
+                model,
+            )
+        except genai_errors.APIError as exc:
+            if exc.code not in (404, 429, 500, 503, 504):
+                raise
+            logger.warning("Gemini model %s unavailable (%s); trying next", model, exc.code)
+            last_error = exc
+
+    assert last_error is not None
+    raise last_error
 
 
 LANGUAGE_INSTRUCTIONS = {
@@ -398,12 +442,11 @@ def explain_information(request: ExplainRequest):
 
     purge_expired_sessions()
     client = get_gemini_client()
-    model = get_model_name()
 
     try:
-        response = client.models.generate_content(
-            model=model,
-            contents=(
+        response, model = generate_with_fallback(
+            client,
+            (
                 "You are an assistant for a project called Making Information "
                 "Understandable, associated with the NGO Blood Warriors.\n\n"
                 f"{language_instruction(request.language)}\n\n"
@@ -503,7 +546,6 @@ def chat_followup(request: ChatRequest):
     session_last_active[request.session_id] = time.time()
 
     client = get_gemini_client()
-    model = get_model_name()
 
     # Build conversation context
     context_parts = []
@@ -513,20 +555,34 @@ def chat_followup(request: ChatRequest):
 
     conversation_context = "\n\n".join(context_parts)
 
+    # Platform sessions search the knowledge base again for each new question.
+    role = session_roles.get(request.session_id)
+    passages = retrieve_platform_passages(request.message, role, client) if role else []
+    platform_part = ""
+    if role:
+        platform_part = (
+            "Citation numbers in earlier messages refer to earlier passages. For "
+            "this answer, cite only the NEW PLATFORM PASSAGES below.\n"
+            + CITATION_RULES
+            + f"\nNEW PLATFORM PASSAGES:\n{format_passages(passages)}\n\n"
+        )
+
     try:
-        response = client.models.generate_content(
-            model=model,
-            contents=(
+        response, model = generate_with_fallback(
+            client,
+            (
                 "You are a helpful assistant for the Making Information "
                 "Understandable project (Blood Warriors NGO).\n\n"
                 f"{language_instruction(request.language)}\n\n"
                 "Below is the conversation so far. The user has a follow-up question.\n"
-                "Answer based ONLY on the information from the original document "
-                "or platform information already discussed. If you don't know, "
+                "Answer based ONLY on the information from the original document, "
+                "the platform information already discussed, or the new platform "
+                "passages (if any). If you don't know, "
                 "say 'I don't have enough information to answer that.'\n"
                 "Keep answers simple, clear, and short.\n"
                 "Do NOT diagnose, suggest medicines, or invent facts.\n\n"
                 f"CONVERSATION:\n{conversation_context}\n\n"
+                f"{platform_part}"
                 f"NEW QUESTION: {request.message}"
             ),
         )
@@ -548,6 +604,7 @@ def chat_followup(request: ChatRequest):
             "answer": answer,
             "model": model,
             "session_id": request.session_id,
+            "sources": cited_sources(answer, passages),
         }
 
     except HTTPException:
@@ -561,111 +618,89 @@ def chat_followup(request: ChatRequest):
 
 
 # ---------------------------------------------------------------------------
-# Platform question endpoint (FR-22 to FR-27l)
+# Platform question endpoint (FR-22 to FR-27l) — retrieval-augmented (RAG)
 # ---------------------------------------------------------------------------
 
-# Platform knowledge base — curated information for Patient and Donor roles
-PLATFORM_KNOWLEDGE: dict[str, dict[str, str]] = {
-    "patient": {
-        "Healthcare Information": (
-            "Healthcare information helps patients understand their conditions, treatments, "
-            "and available support services. Key points:\n"
-            "- Always follow your doctor's prescribed treatment plan\n"
-            "- Keep all medical records organized and accessible\n"
-            "- Ask your doctor to explain anything you don't understand\n"
-            "- Regular check-ups help catch problems early\n"
-            "- If you need blood or support, contact Blood Warriors"
-        ),
-        "Government Health Schemes": (
-            "Several government schemes provide healthcare support:\n"
-            "- Ayushman Bharat (PM-JAY): Free treatment up to ₹5 lakh/year for eligible families. "
-            "Check eligibility at pmjay.gov.in or call 14555.\n"
-            "- Janani Suraksha Yojana: Cash assistance for pregnant women for institutional delivery.\n"
-            "- National Health Mission: Free essential drugs, diagnostics at public health facilities.\n"
-            "- State-specific schemes vary by region — check with your local health department.\n"
-            "Documents typically needed: Aadhaar card, ration card, income certificate, BPL card."
-        ),
-        "Understanding Medical Documents": (
-            "Common medical documents explained:\n"
-            "- Blood Test Report: Shows levels of different substances in your blood. "
-            "Values outside the 'normal range' may need attention.\n"
-            "- Prescription: Lists medicines, dosage (how much), frequency (how often), "
-            "and duration (how long).\n"
-            "- Discharge Summary: Given when you leave hospital. Contains diagnosis, "
-            "treatment given, medicines to continue, and follow-up dates.\n"
-            "- Diagnostic Reports (X-ray, CT, MRI): Imaging results with findings. "
-            "The 'impression' or 'conclusion' section has the key finding.\n"
-            "Always ask your doctor to explain results you don't understand."
-        ),
-        "Patient Support": (
-            "Support services available for patients:\n"
-            "- Blood Warriors NGO: Helps coordinate blood donation and patient support. "
-            "Contact them for blood requests and donation camps.\n"
-            "- Hospital social workers can help with paperwork and scheme applications.\n"
-            "- Patient helplines: Call 104 for health information, 108 for ambulance.\n"
-            "- Mental health support: iCall (9152987821), Vandrevala Foundation (1860-2662-345).\n"
-            "- Support groups for specific conditions are available at most large hospitals."
-        ),
-    },
-    "donor": {
-        "Blood Donation": (
-            "Blood donation is a life-saving act. Key facts:\n"
-            "- One unit of blood can save up to 3 lives.\n"
-            "- India needs about 5 crore (50 million) units of blood per year.\n"
-            "- Donated blood is tested for infections before use.\n"
-            "- Blood is separated into components: red cells, platelets, plasma.\n"
-            "- Blood has a limited shelf life: red cells last 42 days, platelets 5 days.\n"
-            "- Contact Blood Warriors to find donation camps or respond to blood requests."
-        ),
-        "Donor Eligibility": (
-            "Who can donate blood:\n"
-            "- Age: 18 to 65 years old\n"
-            "- Weight: At least 45 kg (99 lbs)\n"
-            "- Hemoglobin: At least 12.5 g/dL\n"
-            "- Must be in good general health\n"
-            "- Gap between donations: at least 3 months (12 weeks)\n\n"
-            "You CANNOT donate if:\n"
-            "- You have HIV, Hepatitis B or C\n"
-            "- You are pregnant or breastfeeding\n"
-            "- You had surgery in the last 6 months\n"
-            "- You are on antibiotics or certain medications\n"
-            "- You have a fever, cold, or infection right now\n"
-            "- You consumed alcohol in the last 24 hours\n"
-            "- You had a tattoo or piercing in the last 6 months\n"
-            "When in doubt, the blood bank doctor will check your eligibility."
-        ),
-        "Donation Preparation": (
-            "Before donating blood:\n"
-            "- Eat a healthy meal 2-3 hours before donation\n"
-            "- Drink plenty of water (at least 3-4 glasses)\n"
-            "- Get a good night's sleep the night before\n"
-            "- Carry a valid photo ID (Aadhaar, PAN, passport, etc.)\n"
-            "- Wear a shirt with sleeves that can be rolled up\n"
-            "- Do NOT skip meals before donating\n\n"
-            "After donating blood:\n"
-            "- Rest for 10-15 minutes at the donation center\n"
-            "- Drink extra fluids for the next 24-48 hours\n"
-            "- Avoid heavy lifting or exercise for 24 hours\n"
-            "- Eat iron-rich foods: spinach, dates, jaggery, eggs, meat\n"
-            "- If you feel dizzy, lie down and raise your feet\n"
-            "- The body replaces the donated blood within 24-48 hours"
-        ),
-        "Blood Donation Process": (
-            "Step-by-step blood donation process:\n"
-            "1. Registration: Fill a form with your basic details and medical history.\n"
-            "2. Health check: A doctor checks your temperature, blood pressure, pulse, "
-            "weight, and hemoglobin level.\n"
-            "3. If eligible, you move to the donation area.\n"
-            "4. The actual donation takes only 8-10 minutes.\n"
-            "5. About 350-450 mL (one unit) of blood is collected.\n"
-            "6. After donation, rest for 10-15 minutes and have refreshments.\n"
-            "7. You receive a donor card with your blood group and donation date.\n"
-            "8. The blood is tested for infections and processed into components.\n\n"
-            "The entire process from registration to leaving takes about 30-45 minutes.\n"
-            "It is safe, hygienic, and all equipment is sterile and used only once."
-        ),
-    },
-}
+# Platform knowledge lives in backend/knowledge/ (Markdown files and uploaded
+# PDFs) and is indexed by `python -m rag.ingest`. The team can add or update
+# information without code changes (FR-27); the index reloads automatically.
+knowledge_index = KnowledgeIndex(
+    Path(__file__).resolve().parent / "knowledge" / ".index", embed_query
+)
+
+PASSAGES_PER_ANSWER = int(os.getenv("RAG_PASSAGES", "6"))
+
+CITATION_RULES = (
+    "Citation rules:\n"
+    "- Every fact taken from the PLATFORM PASSAGES must end with its passage "
+    "number in square brackets, e.g. 'Transfusions are needed every 2-3 weeks [2].'\n"
+    "- Only use numbers from the passages listed below. Never put a number on "
+    "information from the user's own document.\n"
+    "- Passages from clinical guidelines are written for doctors: explain them "
+    "in simple words, and never turn them into a personal treatment plan.\n"
+)
+
+
+NON_ENGLISH_SCRIPT = re.compile(r"[ऀ-ॿఀ-౿]")  # Devanagari, Telugu
+
+
+def english_search_terms(client, text: str) -> str:
+    """Translate a Hindi/Telugu question into English keywords for keyword search."""
+    try:
+        response, _ = generate_with_fallback(
+            client,
+            "Translate this question into English search keywords. Keep medical "
+            "terms, scheme names and numbers. Reply with one line only.\n\n" + text[:600],
+        )
+        return (response.text or "").strip()[:300]
+    except Exception:
+        logger.warning("Could not translate query for search; using original text")
+        return ""
+
+
+def retrieve_platform_passages(query: str, role: str, client=None) -> list[Passage]:
+    # The documents are mostly English: add English terms for Hindi/Telugu questions.
+    if client is not None and NON_ENGLISH_SCRIPT.search(query):
+        english = english_search_terms(client, query)
+        if english:
+            query = f"{query}\n{english}"
+    try:
+        return knowledge_index.search(query, role=role, k=PASSAGES_PER_ANSWER)
+    except Exception:
+        logger.exception("Knowledge search failed")
+        return []
+
+
+def format_passages(passages: list[Passage]) -> str:
+    if not passages:
+        return "(No platform information matched this question.)"
+    blocks = []
+    for number, passage in enumerate(passages, 1):
+        where = passage.source_name + (f", page {passage.page}" if passage.page else "")
+        note = f"\n(Note: {passage.note})" if passage.note else ""
+        blocks.append(f"[{number}] {passage.title} — {where}{note}\n{passage.text}")
+    return "\n\n".join(blocks)
+
+
+def cited_sources(answer: str, passages: list[Passage]) -> list[dict]:
+    """The passages the answer actually cites, for the 'Sources' list (FR-27d)."""
+    # Matches [2] as well as grouped citations like [1, 4] or [1,2,3].
+    cited = {
+        int(n)
+        for group in re.findall(r"\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]", answer)
+        for n in group.split(",")
+    }
+    # Passages from the same page of the same document are shown as one source.
+    sources: dict[tuple, dict] = {}
+    for number, passage in enumerate(passages, 1):
+        if number not in cited:
+            continue
+        key = (passage.title, passage.source_url, passage.page)
+        if key in sources:
+            sources[key]["ids"].append(number)
+        else:
+            sources[key] = {"ids": [number], **passage.citation()}
+    return list(sources.values())
 
 
 class PlatformAskRequest(BaseModel):
@@ -676,9 +711,21 @@ class PlatformAskRequest(BaseModel):
     language: str = Field(default="en")
 
 
+@app.get("/api/knowledge/status")
+def knowledge_status():
+    """How much platform knowledge is indexed (for checking the RAG setup)."""
+    ready = knowledge_index.ready
+    return {
+        "ready": ready,
+        "passages": len(knowledge_index.chunks),
+        "embeddings": knowledge_index.embeddings is not None,
+        **knowledge_index.meta,
+    }
+
+
 @app.post("/api/platform-ask")
 def platform_ask(request: PlatformAskRequest):
-    """Answer questions using platform knowledge, optionally combined with uploaded document."""
+    """Answer questions from retrieved platform knowledge, optionally combined with an uploaded document."""
 
     role = request.role.lower()
     if role not in ("patient", "donor"):
@@ -692,25 +739,15 @@ def platform_ask(request: PlatformAskRequest):
 
     purge_expired_sessions()
     client = get_gemini_client()
-    model = get_model_name()
 
-    # Gather relevant platform knowledge
-    role_knowledge = PLATFORM_KNOWLEDGE.get(role, {})
-    relevant_sections = []
-
-    if request.topic and request.topic in role_knowledge:
-        relevant_sections.append(
-            f"**{request.topic}**:\n{role_knowledge[request.topic]}"
-        )
-    else:
-        # Include all knowledge for the role
-        for topic_name, topic_content in role_knowledge.items():
-            relevant_sections.append(
-                f"**{topic_name}**:\n{topic_content}"
-            )
-
-    platform_text = "\n\n".join(relevant_sections)
     has_document = bool(request.document_text.strip())
+
+    # Search the knowledge base with the question (or the start of the document).
+    query = request.question.strip() or request.document_text.strip()[:1500]
+    if request.topic:
+        query = f"{request.topic}: {query}"
+    passages = retrieve_platform_passages(query, role, client)
+    platform_text = format_passages(passages)
 
     # Build prompt
     prompt_parts = [
@@ -728,26 +765,30 @@ def platform_ask(request: PlatformAskRequest):
             "2. If related, combine information from BOTH sources.\n"
             "3. Label each piece of information with its source:\n"
             "   - Use '📄 From your document:' for document information\n"
-            "   - Use '📚 From the platform:' for platform information\n"
+            "   - Use '📚 From the platform:' for platform information (with [n] citations)\n"
             "4. If the document and platform information DISAGREE, point out the "
             "difference clearly and suggest confirming with a doctor or the NGO.\n"
             "5. If the document is NOT related, say so and answer from platform only, "
             "or ask the user to upload the right document.\n"
-            "6. If the platform information below does not cover the document or "
+            "6. If the platform passages below do not cover the document or "
             "question, explain the document alone and clearly say that no related "
             "platform information was found.\n\n"
             f"USER'S DOCUMENT:\n{request.document_text}\n\n"
         )
     else:
         prompt_parts.append(
-            "Answer using ONLY the platform information below. "
-            "Label answers with '📚 From the platform:'.\n\n"
+            "Answer using ONLY the platform passages below. "
+            "Label answers with '📚 From the platform:'. If the passages do not "
+            "answer the question, say clearly that the platform has no information "
+            "on it yet, and suggest contacting Blood Warriors.\n\n"
         )
 
-    prompt_parts.append(f"PLATFORM INFORMATION:\n{platform_text}\n\n")
+    prompt_parts.append(CITATION_RULES + "\n")
+    prompt_parts.append(f"PLATFORM PASSAGES:\n{platform_text}\n\n")
 
     if request.question.strip():
-        prompt_parts.append(f"USER'S QUESTION: {request.question}\n\n")
+        topic_line = f" (topic: {request.topic})" if request.topic else ""
+        prompt_parts.append(f"USER'S QUESTION{topic_line}: {request.question}\n\n")
     else:
         prompt_parts.append(
             "The user uploaded a document. Explain it in simple language "
@@ -779,9 +820,9 @@ def platform_ask(request: PlatformAskRequest):
     )
 
     try:
-        response = client.models.generate_content(
-            model=model,
-            contents="".join(prompt_parts),
+        response, model = generate_with_fallback(
+            client,
+            "".join(prompt_parts),
         )
 
         answer = response.text
@@ -792,13 +833,14 @@ def platform_ask(request: PlatformAskRequest):
         context_summary = f"Role: {role}. Topic: {request.topic or 'general'}."
         if has_document:
             context_summary += f"\nUser document:\n{request.document_text}"
-        context_summary += f"\nPlatform info:\n{platform_text}"
+        context_summary += f"\nPlatform passages used for the first answer:\n{platform_text}"
 
         session_id = create_session([
             {"role": "user", "content": context_summary},
             {"role": "user", "content": request.question or "Explain my document"},
             {"role": "assistant", "content": answer},
         ])
+        session_roles[session_id] = role
 
         return {
             "status": "success",
@@ -808,6 +850,7 @@ def platform_ask(request: PlatformAskRequest):
             "has_document": has_document,
             "role": role,
             "topic": request.topic,
+            "sources": cited_sources(answer, passages),
         }
 
     except HTTPException:
@@ -829,4 +872,5 @@ def delete_session(session_id: str):
     """Delete a chat session and all associated data."""
     chat_sessions.pop(session_id, None)
     session_last_active.pop(session_id, None)
+    session_roles.pop(session_id, None)
     return {"status": "deleted", "session_id": session_id}

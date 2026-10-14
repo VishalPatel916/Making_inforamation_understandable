@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { sendChatMessage } from "../lib/api";
+import { sendChatMessage, type Source } from "../lib/api";
 import { useLanguage } from "./LanguageProvider";
 import SimpleMarkdown from "./SimpleMarkdown";
+import SourceList from "./SourceList";
 
 interface ChatMessage {
   role: "user" | "assistant";
   content: string;
+  sources?: Source[];
 }
 
 interface FollowUpChatProps {
@@ -36,7 +38,7 @@ export default function FollowUpChat({ sessionId }: FollowUpChatProps) {
       const result = await sendChatMessage(sessionId, trimmed, language);
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: result.answer },
+        { role: "assistant", content: result.answer, sources: result.sources },
       ]);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("errGeneric"));
@@ -80,7 +82,10 @@ export default function FollowUpChat({ sessionId }: FollowUpChatProps) {
                     {msg.content}
                   </div>
                 ) : (
-                  <SimpleMarkdown text={msg.content} />
+                  <>
+                    <SimpleMarkdown text={msg.content} />
+                    <SourceList sources={msg.sources ?? []} compact />
+                  </>
                 )}
               </div>
             </div>

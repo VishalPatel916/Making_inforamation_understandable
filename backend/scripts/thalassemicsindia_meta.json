@@ -1,0 +1,189 @@
+{
+  "https://www.thalassemicsindia.org/": {
+    "slug": "home",
+    "title": "Thalassemics India — Home",
+    "roles": [
+      "patient",
+      "donor"
+    ],
+    "area": "organisation"
+  },
+  "https://www.thalassemicsindia.org/index.php": {
+    "skip": true
+  },
+  "https://www.thalassemicsindia.org/pioneering-steps.php": {
+    "skip": true
+  },
+  "https://www.thalassemicsindia.org/member.php": {
+    "skip": true
+  },
+  "https://www.thalassemicsindia.org/contact.php": {
+    "skip": true
+  },
+  "https://www.thalassemicsindia.org/tif.php": {
+    "slug": "thalassaemia-international-federation",
+    "title": "Thalassaemia International Federation (TIF)",
+    "roles": [
+      "patient"
+    ],
+    "area": "organisation"
+  },
+  "https://www.thalassemicsindia.org/about.php": {
+    "slug": "about-thalassemics-india",
+    "title": "About Thalassemics India",
+    "roles": [
+      "patient",
+      "donor"
+    ],
+    "area": "organisation"
+  },
+  "https://www.thalassemicsindia.org/projects.php": {
+    "slug": "support-projects",
+    "title": "Thalassemia Support Projects in India",
+    "roles": [
+      "patient"
+    ],
+    "area": "healthcare"
+  },
+  "https://www.thalassemicsindia.org/tpag.php": {
+    "slug": "patient-advocacy-group-tpag",
+    "title": "Thalassemia Patient Advocacy Group (TPAG)",
+    "roles": [
+      "patient"
+    ],
+    "area": "organisation"
+  },
+  "https://www.thalassemicsindia.org/understanding.php": {
+    "slug": "understanding-thalassemia",
+    "title": "Thalassemia: Types, Treatment & Management",
+    "roles": [
+      "patient"
+    ],
+    "area": "healthcare"
+  },
+  "https://www.thalassemicsindia.org/links.php": {
+    "slug": "benefits-and-privileges",
+    "title": "Benefits & Privileges for Thalassemia Patients",
+    "roles": [
+      "patient"
+    ],
+    "area": "government-services"
+  },
+  "https://www.thalassemicsindia.org/get-involved.php": {
+    "slug": "get-involved-donate-volunteer",
+    "title": "Get Involved: Donate, Volunteer, Organise Blood Donation Camps",
+    "roles": [
+      "donor",
+      "patient"
+    ],
+    "area": "blood-donation"
+  },
+  "https://www.thalassemicsindia.org/media.php": {
+    "slug": "media",
+    "title": "Thalassemics India in the Media",
+    "roles": [
+      "patient",
+      "donor"
+    ],
+    "area": "news"
+  },
+  "https://www.thalassemicsindia.org/blogs.php": {
+    "slug": "blogs-index",
+    "title": "Thalassemics India Blogs",
+    "roles": [
+      "patient"
+    ],
+    "area": "news"
+  },
+  "https://www.thalassemicsindia.org/news.php": {
+    "slug": "news-index",
+    "title": "Thalassemics India News",
+    "roles": [
+      "patient",
+      "donor"
+    ],
+    "area": "news"
+  },
+  "https://www.thalassemicsindia.org/news-detail.php?slug=empowering-thal-warriors": {
+    "slug": "news-empowering-thal-warriors",
+    "roles": [
+      "patient"
+    ],
+    "area": "news"
+  },
+  "https://www.thalassemicsindia.org/news-detail.php?slug=fundraising-carnival": {
+    "slug": "news-fundraising-carnival",
+    "roles": [
+      "patient",
+      "donor"
+    ],
+    "area": "news"
+  },
+  "https://www.thalassemicsindia.org/news-detail.php?slug=impactful-collaborations": {
+    "slug": "news-impactful-collaborations",
+    "roles": [
+      "patient"
+    ],
+    "area": "news"
+  },
+  "https://www.thalassemicsindia.org/news-detail.php?slug=healthier-tomorrow-kolkata": {
+    "slug": "news-healthier-tomorrow-kolkata",
+    "roles": [
+      "patient"
+    ],
+    "area": "news"
+  },
+  "https://www.thalassemicsindia.org/blog.php?slug=health-ministry-releases-awareness-posters-to-strengthen-thalassemia": {
+    "slug": "blog-health-ministry-awareness-posters",
+    "roles": [
+      "patient"
+    ],
+    "area": "healthcare"
+  },
+  "https://www.thalassemicsindia.org/blog.php?slug=The-girl-who-refused-to-be-defined-by-her-blood": {
+    "slug": "blog-girl-who-refused-to-be-defined-by-her-blood",
+    "roles": [
+      "patient"
+    ],
+    "area": "news"
+  },
+  "https://www.thalassemicsindia.org/blog.php?slug=Smashing-through-adversity-kunals-rally-against-thalassemia": {
+    "slug": "blog-kunals-rally-against-thalassemia",
+    "roles": [
+      "patient"
+    ],
+    "area": "news"
+  },
+  "https://www.thalassemicsindia.org/pdf/NHM-1.pdf": {
+    "skip": true,
+    "note": "PDFs are ingested from knowledge/uploads/ by rag.ingest"
+  },
+  "https://www.thalassemicsindia.org/pdf/ThalManagement_Sep2025.pdf": {
+    "skip": true,
+    "note": "PDFs are ingested from knowledge/uploads/ by rag.ingest"
+  },
+  "https://www.thalassemicsindia.org/pdf/links/IAP_PHO_Thalassemia_Guidelines.pdf": {
+    "skip": true,
+    "note": "PDFs are ingested from knowledge/uploads/ by rag.ingest"
+  },
+  "https://www.thalassemicsindia.org/pdf/links/Railway-concession1.pdf": {
+    "skip": true,
+    "note": "PDFs are ingested from knowledge/uploads/ by rag.ingest"
+  },
+  "https://www.thalassemicsindia.org/pdf/links/Revised-Guidelines-2022.pdf": {
+    "skip": true,
+    "note": "PDFs are ingested from knowledge/uploads/ by rag.ingest"
+  },
+  "https://www.thalassemicsindia.org/pdf/links/Exemption.pdf": {
+    "skip": true,
+    "note": "PDFs are ingested from knowledge/uploads/ by rag.ingest"
+  },
+  "https://www.thalassemicsindia.org/pdf/links/PM-JAY.pdf": {
+    "skip": true,
+    "note": "PDFs are ingested from knowledge/uploads/ by rag.ingest"
+  },
+  "https://www.thalassemicsindia.org/pdf/links/The-gazzette.pdf": {
+    "skip": true,
+    "note": "PDFs are ingested from knowledge/uploads/ by rag.ingest"
+  }
+}

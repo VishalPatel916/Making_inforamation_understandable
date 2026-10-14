@@ -131,6 +131,8 @@ const en = {
   topicSchemes: "Government Health Schemes",
   topicMedicalDocs: "Understanding Medical Documents",
   topicPatientSupport: "Patient Support",
+  topicThalassemia: "Thalassemia: Care & Treatment",
+  topicBenefits: "Benefits & Concessions",
   topicBloodDonation: "Blood Donation",
   topicEligibility: "Donor Eligibility",
   topicPreparation: "Donation Preparation",
@@ -151,6 +153,8 @@ const en = {
   answerTitle: "Your Answer",
   answerFor: "For: {role}",
   copyAnswer: "Copy Answer",
+  sourcesTitle: "Where this information comes from",
+  sourcePage: "page {page}",
   sourceLegend:
     "📄 From your document · 📚 From the platform — each part of the answer shows where it came from.",
 
@@ -292,6 +296,8 @@ const hi: Record<TranslationKey, string> = {
   topicSchemes: "सरकारी स्वास्थ्य योजनाएँ",
   topicMedicalDocs: "मेडिकल दस्तावेज़ समझना",
   topicPatientSupport: "मरीज़ सहायता",
+  topicThalassemia: "थैलेसीमिया: देखभाल और इलाज",
+  topicBenefits: "लाभ और रियायतें",
   topicBloodDonation: "रक्तदान",
   topicEligibility: "रक्तदाता की पात्रता",
   topicPreparation: "रक्तदान की तैयारी",
@@ -312,6 +318,8 @@ const hi: Record<TranslationKey, string> = {
   answerTitle: "आपका जवाब",
   answerFor: "किसके लिए: {role}",
   copyAnswer: "जवाब कॉपी करें",
+  sourcesTitle: "यह जानकारी कहाँ से है",
+  sourcePage: "पृष्ठ {page}",
   sourceLegend:
     "📄 आपके दस्तावेज़ से · 📚 प्लेटफ़ॉर्म से — जवाब का हर हिस्सा बताता है कि वह कहाँ से आया है।",
 
@@ -450,6 +458,8 @@ const te: Record<TranslationKey, string> = {
   topicSchemes: "ప్రభుత్వ ఆరోగ్య పథకాలు",
   topicMedicalDocs: "వైద్య పత్రాలను అర్థం చేసుకోవడం",
   topicPatientSupport: "రోగి సహాయం",
+  topicThalassemia: "థలసేమియా: సంరక్షణ & చికిత్స",
+  topicBenefits: "ప్రయోజనాలు & రాయితీలు",
   topicBloodDonation: "రక్తదానం",
   topicEligibility: "రక్తదాత అర్హత",
   topicPreparation: "రక్తదానానికి సన్నద్ధత",
@@ -470,6 +480,8 @@ const te: Record<TranslationKey, string> = {
   answerTitle: "మీ సమాధానం",
   answerFor: "ఎవరికి: {role}",
   copyAnswer: "సమాధానం కాపీ చేయండి",
+  sourcesTitle: "ఈ సమాచారం ఎక్కడి నుండి వచ్చింది",
+  sourcePage: "పేజీ {page}",
   sourceLegend:
     "📄 మీ పత్రం నుండి · 📚 ప్లాట్‌ఫారమ్ నుండి — సమాధానంలోని ప్రతి భాగం ఎక్కడి నుండి వచ్చిందో చూపిస్తుంది.",
 

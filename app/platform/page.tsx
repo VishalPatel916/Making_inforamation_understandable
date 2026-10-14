@@ -5,22 +5,26 @@ import {
   deleteSession,
   extractDocumentText,
   platformAsk,
+  type Source,
 } from "../lib/api";
 import { LANGUAGES, type TranslationKey } from "../lib/i18n";
 import { useLanguage } from "../components/LanguageProvider";
 import FollowUpChat from "../components/FollowUpChat";
 import SiteHeader from "../components/SiteHeader";
 import SimpleMarkdown from "../components/SimpleMarkdown";
+import SourceList from "../components/SourceList";
 
 type Role = "patient" | "donor";
 
-// `value` must match the topic names in the backend's PLATFORM_KNOWLEDGE.
+// `value` is sent to the backend and added to the knowledge-base search.
 const topics: Record<Role, { value: string; label: TranslationKey }[]> = {
   patient: [
     { value: "Healthcare Information", label: "topicHealthcare" },
     { value: "Government Health Schemes", label: "topicSchemes" },
     { value: "Understanding Medical Documents", label: "topicMedicalDocs" },
     { value: "Patient Support", label: "topicPatientSupport" },
+    { value: "Thalassemia care and treatment", label: "topicThalassemia" },
+    { value: "Benefits, concessions and government schemes for patients", label: "topicBenefits" },
   ],
   donor: [
     { value: "Blood Donation", label: "topicBloodDonation" },
@@ -59,6 +63,7 @@ export default function PlatformPage() {
   const [answer, setAnswer] = useState("");
   const [answerRole, setAnswerRole] = useState<Role>("patient");
   const [answerUsedDocument, setAnswerUsedDocument] = useState(false);
+  const [sources, setSources] = useState<Source[]>([]);
   const [sessionId, setSessionId] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -87,6 +92,7 @@ export default function PlatformPage() {
   function clearAnswer() {
     setAnswer("");
     setAnswerUsedDocument(false);
+    setSources([]);
     setSessionId("");
   }
 
@@ -191,6 +197,7 @@ export default function PlatformPage() {
       setAnswer(result.answer);
       setAnswerRole(role);
       setAnswerUsedDocument(result.has_document);
+      setSources(result.sources ?? []);
       setSessionId(result.session_id);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("errGeneric"));
@@ -492,6 +499,8 @@ export default function PlatformPage() {
               <div className="mt-6 text-base leading-8 text-slate-700">
                 <SimpleMarkdown text={answer} />
               </div>
+
+              <SourceList sources={sources} />
 
               <button
                 type="button"
