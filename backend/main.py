@@ -165,7 +165,7 @@ def get_model_names() -> list[str]:
     primary = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
     fallbacks = os.getenv(
         "GEMINI_FALLBACK_MODELS",
-        "gemini-3-flash-preview,gemini-3.5-flash,gemini-flash-lite-latest",
+        "gemini-3-flash-preview,gemini-3.5-flash,gemini-flash-lite-latest,gemini-3.1-flash-lite",
     )
     names = [primary] + [m.strip() for m in fallbacks.split(",") if m.strip()]
     return list(dict.fromkeys(names))
