@@ -145,21 +145,32 @@ def get_gemini_client():
         api_key=api_key,
         http_options=types.HttpOptions(
             # Bound each attempt so a stalled request can't hang the worker,
-            # and retry transient overload/rate-limit errors (the SDK does
-            # not retry at all unless retry_options is set explicitly).
+            # and retry transient overload errors (the SDK does not retry at
+            # all unless retry_options is set). 429 is excluded: free-tier
+            # quotas are daily, so retrying only delays the model fallback.
             timeout=30_000,
             retry_options=types.HttpRetryOptions(
                 attempts=3,
                 initial_delay=1.0,
                 max_delay=10.0,
-                http_status_codes=[429, 500, 502, 503, 504],
+                http_status_codes=[500, 502, 503, 504],
             ),
         ),
     )
 
 
 def get_model_name() -> str:
-    return os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+    return os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+
+
+# Free-tier quota is per model, so falling back across models keeps OCR working
+# after one model's daily limit is used up.
+FALLBACK_MODELS = [
+    "gemini-3.1-flash-lite",
+    "gemini-flash-lite-latest",
+    "gemini-3.5-flash",
+    "gemini-3.8-flash",
+]
 
 
 LANGUAGE_INSTRUCTIONS = {
@@ -320,37 +331,35 @@ def extract_image_text(content: bytes, mime_type: str = "image/jpeg") -> tuple[s
     Falls back to Tesseract OCR if Gemini is unavailable.
     """
     # 1. Primary: Gemini Multimodal Vision for handwriting and doctor prescriptions
-    models_to_try = [get_model_name(), "gemini-3.5-flash", "gemini-3.8-flash"]
+    models_to_try = [get_model_name(), *FALLBACK_MODELS]
     seen = set()
     unique_models = [m for m in models_to_try if not (m in seen or seen.add(m))]
 
     for candidate_model in unique_models:
-        for attempt in range(3):
-            try:
-                client = get_gemini_client()
-                response = client.models.generate_content(
-                    model=candidate_model,
-                    contents=[
-                        types.Part.from_bytes(data=content, mime_type=mime_type),
-                        (
-                            "You are an expert OCR and medical document transcription system. "
-                            "Transcribe all text from this image accurately, including cursive "
-                            "doctor handwriting, prescription details, blood requisition slips, "
-                            "hospital names, dates, blood groups, and clinical notes in English, Hindi, or Telugu.\n\n"
-                            "Rules:\n"
-                            "1. Preserve the original layout, lines, labels, and numbers as closely as possible.\n"
-                            "2. If handwriting is messy or cursive, transcribe what is decipherable and "
-                            "mark illegible parts with [unclear]. Do not invent or guess medical terms or numbers.\n"
-                            "3. Return ONLY the transcribed text without conversational remarks or metadata."
-                        ),
-                    ],
-                )
-                text = (response.text or "").strip()
-                if text:
-                    return text, "gemini_vision_ocr"
-            except Exception as exc:
-                logger.warning("Gemini vision image OCR with %s (attempt %d) failed: %s.", candidate_model, attempt + 1, exc)
-                time.sleep(1.5)
+        try:
+            client = get_gemini_client()
+            response = client.models.generate_content(
+                model=candidate_model,
+                contents=[
+                    types.Part.from_bytes(data=content, mime_type=mime_type),
+                    (
+                        "You are an expert OCR and medical document transcription system. "
+                        "Transcribe all text from this image accurately, including cursive "
+                        "doctor handwriting, prescription details, blood requisition slips, "
+                        "hospital names, dates, blood groups, and clinical notes in English, Hindi, or Telugu.\n\n"
+                        "Rules:\n"
+                        "1. Preserve the original layout, lines, labels, and numbers as closely as possible.\n"
+                        "2. If handwriting is messy or cursive, transcribe what is decipherable and "
+                        "mark illegible parts with [unclear]. Do not invent or guess medical terms or numbers.\n"
+                        "3. Return ONLY the transcribed text without conversational remarks or metadata."
+                    ),
+                ],
+            )
+            text = (response.text or "").strip()
+            if text:
+                return text, "gemini_vision_ocr"
+        except Exception as exc:
+            logger.warning("Gemini vision image OCR with %s failed: %s", candidate_model, str(exc)[:200])
 
     # 2. Fallback: Classical Tesseract OCR (if installed)
     try:

@@ -3,7 +3,6 @@ import json
 import logging
 import os
 import re
-import time
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, Literal
@@ -268,40 +267,38 @@ def extract_blood_request_from_text(text: str, client: genai.Client, model: str)
         f"INPUT TEXT:\n\"\"\"{text}\"\"\""
     )
     
-    models_to_try = [model, "gemini-3.5-flash", "gemini-3.8-flash"]
+    models_to_try = [model, "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash", "gemini-3.8-flash"]
     seen = set()
     unique_models = [m for m in models_to_try if not (m in seen or seen.add(m))]
 
     for candidate_model in unique_models:
-        for attempt in range(3):
-            try:
-                response = client.models.generate_content(
-                    model=candidate_model,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(
-                        response_mime_type="application/json",
-                        response_schema=BloodRequestFields,
-                    ),
-                )
-                data = json.loads(response.text)
-                extracted = BloodRequestFields(**data)
-                # If Gemini returned empty fields for obvious patterns, complement with fallback
-                if not extracted.blood_group_required or not extracted.attendant_contact:
-                    fallback = parse_fallback_blood_fields(text)
-                    if not extracted.blood_group_required:
-                        extracted.blood_group_required = fallback.blood_group_required
-                    if not extracted.attendant_contact:
-                        extracted.attendant_contact = fallback.attendant_contact
-                    if not extracted.hospital_name:
-                        extracted.hospital_name = fallback.hospital_name
-                    if not extracted.units_required:
-                        extracted.units_required = fallback.units_required
-                    if not extracted.required_by_date:
-                        extracted.required_by_date = fallback.required_by_date
-                return extracted
-            except Exception as e:
-                logger.warning("Gemini extraction with %s (attempt %d) failed: %s", candidate_model, attempt + 1, e)
-                time.sleep(1.5)
+        try:
+            response = client.models.generate_content(
+                model=candidate_model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=BloodRequestFields,
+                ),
+            )
+            data = json.loads(response.text)
+            extracted = BloodRequestFields(**data)
+            # If Gemini returned empty fields for obvious patterns, complement with fallback
+            if not extracted.blood_group_required or not extracted.attendant_contact:
+                fallback = parse_fallback_blood_fields(text)
+                if not extracted.blood_group_required:
+                    extracted.blood_group_required = fallback.blood_group_required
+                if not extracted.attendant_contact:
+                    extracted.attendant_contact = fallback.attendant_contact
+                if not extracted.hospital_name:
+                    extracted.hospital_name = fallback.hospital_name
+                if not extracted.units_required:
+                    extracted.units_required = fallback.units_required
+                if not extracted.required_by_date:
+                    extracted.required_by_date = fallback.required_by_date
+            return extracted
+        except Exception as e:
+            logger.warning("Gemini extraction with %s failed: %s", candidate_model, str(e)[:200])
 
     logger.warning("All Gemini extraction attempts failed. Using fallback heuristic parser.")
     return parse_fallback_blood_fields(text)
