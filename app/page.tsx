@@ -66,6 +66,34 @@ export default function Home() {
           </div>
         </section>
 
+        {/* Featured Hackathon 1 Banner: Blood Requests & Action Cards */}
+        <section className="mx-auto max-w-6xl px-6 pb-10">
+          <div className="rounded-3xl border-2 border-red-200 bg-gradient-to-br from-white via-red-50/30 to-red-100/20 p-8 sm:p-10 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+            <div className="space-y-3 max-w-2xl">
+              <span className="inline-flex items-center gap-2 rounded-full border border-red-200 bg-red-100/80 px-3.5 py-1 text-xs font-bold text-red-800">
+                <span className="h-2 w-2 rounded-full bg-red-600 animate-pulse" />
+                Hackathon 1 Core Deliverable
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+                Blood Request Understanding & Action Cards
+              </h2>
+              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                Parse informal WhatsApp requests, doctor slips, and hospital OPD cards into the structured{" "}
+                <code className="text-xs bg-red-100/60 text-red-900 font-mono px-1 py-0.5 rounded">patient_side.csv</code>{" "}
+                schema. Detect missing info, generate bot follow-up questions, and produce multilingual Action Cards in English, Hindi, and Telugu.
+              </p>
+            </div>
+
+            <Link
+              href="/blood-requests"
+              className="shrink-0 flex items-center gap-2 rounded-2xl bg-red-600 px-6 py-4 text-sm font-bold text-white shadow-md hover:bg-red-700 transition"
+            >
+              <span>🩸 Open Blood Request Portal</span>
+              <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+        </section>
+
         {/* Journey cards */}
         <section
           className="mx-auto max-w-6xl px-6 pb-20"

@@ -25,6 +25,27 @@ export default function SiteHeader({ showBack = true }: { showBack?: boolean }) 
           </div>
         </Link>
 
+        <nav className="hidden md:flex items-center gap-1 text-sm font-semibold text-slate-600">
+          <Link
+            href="/blood-requests"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-red-700 bg-red-50 hover:bg-red-100 transition"
+          >
+            <span>🩸</span> Blood Requests & Action Cards
+          </Link>
+          <Link
+            href="/my-information"
+            className="px-3 py-2 rounded-xl hover:bg-slate-100 transition"
+          >
+            Document Explainer
+          </Link>
+          <Link
+            href="/platform"
+            className="px-3 py-2 rounded-xl hover:bg-slate-100 transition"
+          >
+            Knowledge Hub
+          </Link>
+        </nav>
+
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <LanguageSelector />
 

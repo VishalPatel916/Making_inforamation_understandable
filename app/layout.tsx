@@ -20,7 +20,11 @@ export const metadata: Metadata = {
     "Simple explanations of documents, medical reports and trusted health information — in English, Hindi and Telugu. With Blood Warriors.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html
       lang="en"

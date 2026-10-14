@@ -4,7 +4,9 @@ import time
 import uuid
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
 
+from typing import Optional
 from pydantic import BaseModel, Field
 from io import BytesIO
 from pathlib import Path
@@ -12,11 +14,38 @@ from pathlib import Path
 import pytesseract
 
 from docx import Document
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pdf2image import convert_from_bytes
 from PIL import Image, UnidentifiedImageError
 from pypdf import PdfReader
+
+try:
+    from backend.blood_service import (
+        BloodRequestFields,
+        ValidationReport,
+        ActionCard,
+        ProcessBloodRequestResponse,
+        extract_blood_request_from_text,
+        validate_blood_request,
+        generate_action_card,
+        get_next_request_id,
+        read_all_patient_requests,
+        append_patient_request,
+    )
+except ImportError:
+    from blood_service import (
+        BloodRequestFields,
+        ValidationReport,
+        ActionCard,
+        ProcessBloodRequestResponse,
+        extract_blood_request_from_text,
+        validate_blood_request,
+        generate_action_card,
+        get_next_request_id,
+        read_all_patient_requests,
+        append_patient_request,
+    )
 
 # Resolve relative to this file so the server works from any working directory.
 load_dotenv(Path(__file__).resolve().parent / ".env")
@@ -50,10 +79,15 @@ app.add_middleware(
         "http://127.0.0.1:3000",
         "http://localhost:3001",
         "http://127.0.0.1:3001",
+        "http://localhost:3002",
+        "http://127.0.0.1:3002",
+        "http://localhost:3003",
+        "http://127.0.0.1:3003",
     ],
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:[0-9]+)?$",
     allow_credentials=True,
-    allow_methods=["GET", "POST", "DELETE"],
-    allow_headers=["Content-Type"],
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 MAX_FILE_SIZE = 10 * 1024 * 1024
@@ -107,11 +141,25 @@ def get_gemini_client():
             status_code=503,
             detail="Gemini is not configured. Add GEMINI_API_KEY to backend/.env.",
         )
-    return genai.Client(api_key=api_key)
+    return genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(
+            # Bound each attempt so a stalled request can't hang the worker,
+            # and retry transient overload/rate-limit errors (the SDK does
+            # not retry at all unless retry_options is set explicitly).
+            timeout=30_000,
+            retry_options=types.HttpRetryOptions(
+                attempts=3,
+                initial_delay=1.0,
+                max_delay=10.0,
+                http_status_codes=[429, 500, 502, 503, 504],
+            ),
+        ),
+    )
 
 
 def get_model_name() -> str:
-    return os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+    return os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
 
 
 LANGUAGE_INSTRUCTIONS = {
@@ -197,7 +245,35 @@ def extract_pdf_text(content: bytes) -> tuple[str, str]:
             detail="Unable to read this PDF.",
         ) from exc
 
-    # No embedded text was found, so try OCR.
+    # No embedded text was found in the PDF.
+    # First, attempt extraction via Gemini Multimodal Vision (supports handwriting and scans).
+    try:
+        client = get_gemini_client()
+        model = get_model_name()
+        response = client.models.generate_content(
+            model=model,
+            contents=[
+                types.Part.from_bytes(data=content, mime_type="application/pdf"),
+                (
+                    "You are an expert OCR and medical document transcription system. "
+                    "Transcribe all text from this PDF accurately, including any "
+                    "handwritten doctor notes, prescriptions, blood requisition slips, "
+                    "hospital details, dates, and clinical numbers in English, Hindi, or Telugu.\n\n"
+                    "Rules:\n"
+                    "1. Preserve the original layout, sections, labels, and numbers.\n"
+                    "2. If handwriting is cursive or messy, transcribe what can be deciphered and "
+                    "mark illegible parts as [unclear]. Do not guess or hallucinate.\n"
+                    "3. Return ONLY the transcribed text without extra commentary."
+                ),
+            ],
+        )
+        text = (response.text or "").strip()
+        if text:
+            return text, "gemini_vision_ocr"
+    except Exception as exc:
+        logger.warning("Gemini vision PDF OCR unavailable or failed: %s. Falling back to Poppler/Tesseract.", exc)
+
+    # Fallback: convert pages to images and run Tesseract OCR
     try:
         images = convert_from_bytes(
             content,
@@ -230,28 +306,64 @@ def extract_pdf_text(content: bytes) -> tuple[str, str]:
             status_code=422,
             detail=(
                 "Could not extract text from this PDF. "
-                "Check that it is valid and that Poppler and "
-                "Tesseract are installed correctly."
+                "Ensure GEMINI_API_KEY is configured or Poppler and "
+                "Tesseract are installed."
             ),
         ) from exc
 
 
-def extract_image_text(content: bytes) -> str:
+def extract_image_text(content: bytes, mime_type: str = "image/jpeg") -> tuple[str, str]:
     """
-    Extract text from JPG, JPEG, and PNG images using OCR.
+    Extract text from JPG, JPEG, and PNG images.
+    Uses Gemini Multimodal Vision to recognize cursive doctor handwriting,
+    transcription of medical prescriptions, and Indic languages (English, Hindi, Telugu).
+    Falls back to Tesseract OCR if Gemini is unavailable.
     """
+    # 1. Primary: Gemini Multimodal Vision for handwriting and doctor prescriptions
+    models_to_try = [get_model_name(), "gemini-3.5-flash", "gemini-3.8-flash"]
+    seen = set()
+    unique_models = [m for m in models_to_try if not (m in seen or seen.add(m))]
 
+    for candidate_model in unique_models:
+        for attempt in range(3):
+            try:
+                client = get_gemini_client()
+                response = client.models.generate_content(
+                    model=candidate_model,
+                    contents=[
+                        types.Part.from_bytes(data=content, mime_type=mime_type),
+                        (
+                            "You are an expert OCR and medical document transcription system. "
+                            "Transcribe all text from this image accurately, including cursive "
+                            "doctor handwriting, prescription details, blood requisition slips, "
+                            "hospital names, dates, blood groups, and clinical notes in English, Hindi, or Telugu.\n\n"
+                            "Rules:\n"
+                            "1. Preserve the original layout, lines, labels, and numbers as closely as possible.\n"
+                            "2. If handwriting is messy or cursive, transcribe what is decipherable and "
+                            "mark illegible parts with [unclear]. Do not invent or guess medical terms or numbers.\n"
+                            "3. Return ONLY the transcribed text without conversational remarks or metadata."
+                        ),
+                    ],
+                )
+                text = (response.text or "").strip()
+                if text:
+                    return text, "gemini_vision_ocr"
+            except Exception as exc:
+                logger.warning("Gemini vision image OCR with %s (attempt %d) failed: %s.", candidate_model, attempt + 1, exc)
+                time.sleep(1.5)
+
+    # 2. Fallback: Classical Tesseract OCR (if installed)
     try:
         with Image.open(BytesIO(content)) as image:
             image.load()
-
-            # Convert to a common format before OCR.
             image = image.convert("RGB")
-
-            return pytesseract.image_to_string(
+            text = pytesseract.image_to_string(
                 image,
                 lang="eng",
             ).strip()
+            if text:
+                return text, "image_ocr"
+            return "", "no_text_found"
 
     except UnidentifiedImageError as exc:
         raise HTTPException(
@@ -263,10 +375,8 @@ def extract_image_text(content: bytes) -> str:
         raise
 
     except Exception as exc:
-        raise HTTPException(
-            status_code=422,
-            detail="Unable to extract text from this image.",
-        ) from exc
+        logger.warning("Tesseract OCR failed: %s", exc)
+        return "", "no_text_found"
 
 
 async def read_and_extract_file(file: UploadFile) -> tuple[str, str, str]:
@@ -330,8 +440,13 @@ async def read_and_extract_file(file: UploadFile) -> tuple[str, str, str]:
             text, method = extract_pdf_text(content)
 
         else:
-            text = extract_image_text(content)
-            method = "image_ocr"
+            mime_map = {
+                ".png": "image/png",
+                ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg",
+            }
+            mime_type = mime_map.get(extension, "image/jpeg")
+            text, method = extract_image_text(content, mime_type)
 
         return text.strip(), method, filename
 
@@ -830,3 +945,178 @@ def delete_session(session_id: str):
     chat_sessions.pop(session_id, None)
     session_last_active.pop(session_id, None)
     return {"status": "deleted", "session_id": session_id}
+
+
+# ---------------------------------------------------------------------------
+# Blood Warriors - Blood Request & Action Card API (Hackathon 1 Deliverable)
+# ---------------------------------------------------------------------------
+
+@app.get("/api/blood-requests")
+def list_blood_requests(
+    limit: int = Query(50, ge=1, le=200),
+    blood_group: Optional[str] = None,
+    city: Optional[str] = None,
+    urgency: Optional[str] = None,
+):
+    """List blood requests from patient_side.csv with optional filters."""
+    requests = read_all_patient_requests(
+        limit=limit,
+        blood_group=blood_group,
+        city=city,
+        urgency=urgency,
+    )
+    return {
+        "count": len(requests),
+        "requests": requests,
+    }
+
+
+@app.get("/api/blood-requests/{request_id}")
+def get_blood_request(request_id: str):
+    """Retrieve details for a specific blood request ID."""
+    all_reqs = read_all_patient_requests(limit=500)
+    for r in all_reqs:
+        if r.get("Request_ID", "").strip().upper() == request_id.strip().upper():
+            return {"request": r}
+    raise HTTPException(status_code=404, detail=f"Request {request_id} not found in database.")
+
+
+class ProcessTextBloodRequest(BaseModel):
+    text: str = Field(..., description="Unstructured message or WhatsApp forward")
+    preferred_language: str = Field("en", description="en, hi, or te")
+    auto_save_if_complete: bool = Field(False)
+
+
+@app.post("/api/blood-requests/process-text", response_model=ProcessBloodRequestResponse)
+def process_blood_request_text(payload: ProcessTextBloodRequest):
+    """
+    Process informal text/WhatsApp message:
+    Extracts 5 core fields, detects missing/ambiguous info, generates follow-up questions,
+    and returns localized Action Card in English, Hindi, or Telugu.
+    """
+    if not payload.text.strip():
+        raise HTTPException(status_code=400, detail="Please provide a message to analyze.")
+
+    client = get_gemini_client()
+    model = get_model_name()
+
+    extracted = extract_blood_request_from_text(payload.text, client, model)
+    validation = validate_blood_request(extracted, payload.preferred_language)
+
+    temp_id = get_next_request_id()
+    action_card = generate_action_card(temp_id, extracted, validation, payload.preferred_language)
+
+    saved = False
+    assigned_id = None
+    if payload.auto_save_if_complete and validation.is_complete:
+        saved = append_patient_request(temp_id, extracted)
+        if saved:
+            assigned_id = temp_id
+
+    return ProcessBloodRequestResponse(
+        extracted_fields=extracted,
+        validation=validation,
+        action_card=action_card,
+        saved_to_csv=saved,
+        assigned_request_id=assigned_id,
+    )
+
+
+@app.post("/api/blood-requests/process-file", response_model=ProcessBloodRequestResponse)
+async def process_blood_request_file(
+    file: UploadFile = File(...),
+    preferred_language: str = Form("en"),
+    auto_save_if_complete: bool = Form(False),
+):
+    """
+    Process uploaded prescription slip or WhatsApp screenshot:
+    Performs handwriting/multimodal OCR, extracts 5 core fields, detects missing fields,
+    and returns localized Action Card.
+    """
+    extracted_text, method, filename = await read_and_extract_file(file)
+    if not extracted_text:
+        raise HTTPException(status_code=422, detail="No readable text or handwriting could be extracted from this document.")
+
+    client = get_gemini_client()
+    model = get_model_name()
+
+    extracted = extract_blood_request_from_text(extracted_text, client, model)
+    validation = validate_blood_request(extracted, preferred_language)
+
+    temp_id = get_next_request_id()
+    action_card = generate_action_card(temp_id, extracted, validation, preferred_language)
+
+    saved = False
+    assigned_id = None
+    if auto_save_if_complete and validation.is_complete:
+        saved = append_patient_request(temp_id, extracted)
+        if saved:
+            assigned_id = temp_id
+
+    return ProcessBloodRequestResponse(
+        extracted_fields=extracted,
+        validation=validation,
+        action_card=action_card,
+        saved_to_csv=saved,
+        assigned_request_id=assigned_id,
+    )
+
+
+class SaveRequestPayload(BaseModel):
+    fields: BloodRequestFields
+
+
+@app.post("/api/blood-requests/save")
+def save_blood_request(payload: SaveRequestPayload):
+    """Explicitly save a confirmed request to patient_side.csv."""
+    req_id = get_next_request_id()
+    success = append_patient_request(req_id, payload.fields)
+    if not success:
+        raise HTTPException(status_code=500, detail="Failed to save request to database.")
+    return {
+        "status": "success",
+        "request_id": req_id,
+        "message": f"Blood request saved successfully as {req_id}."
+    }
+
+
+class ActionCardRequest(BaseModel):
+    request_id: Optional[str] = None
+    fields: Optional[BloodRequestFields] = None
+    language: str = "en"
+
+
+@app.post("/api/blood-requests/action-card", response_model=ActionCard)
+def create_action_card(payload: ActionCardRequest):
+    """Generate an Action Card in English, Hindi, or Telugu for any request."""
+    fields = payload.fields
+    req_id = payload.request_id or "REQ-PREVIEW"
+
+    if not fields and payload.request_id:
+        all_reqs = read_all_patient_requests(limit=500)
+        match = next((r for r in all_reqs if r.get("Request_ID", "").strip().upper() == payload.request_id.strip().upper()), None)
+        if match:
+            fields = BloodRequestFields(
+                patient_first_name=match.get("Patient_First_Name"),
+                patient_last_name=match.get("Patient_Last_Name"),
+                age=int(match["Age"]) if match.get("Age") and match["Age"].isdigit() else None,
+                gender=match.get("Gender"),
+                blood_group_required=match.get("Blood_Group_Required"),
+                component_required=match.get("Component_Required"),
+                units_required=int(match["Units_Required"]) if match.get("Units_Required") and match["Units_Required"].isdigit() else 1,
+                urgency_level=match.get("Urgency_Level"),
+                diagnosis_reason=match.get("Diagnosis_Reason"),
+                hospital_name=match.get("Hospital_Name"),
+                state=match.get("State"),
+                city_district=match.get("City_District"),
+                pincode=match.get("Pincode"),
+                attendant_name=match.get("Attendant_Name"),
+                attendant_contact=match.get("Attendant_Contact"),
+                required_by_date=match.get("Required_By_Date"),
+            )
+
+    if not fields:
+        raise HTTPException(status_code=400, detail="Please provide request fields or a valid request_id.")
+
+    validation = validate_blood_request(fields, payload.language)
+    return generate_action_card(req_id, fields, validation, payload.language)
