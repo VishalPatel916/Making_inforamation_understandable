@@ -2,16 +2,33 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
-First, run the development server:
+Install the frontend dependencies and create the backend virtual environment:
 
-```bash
+```powershell
+npm install
+python -m venv backend/.venv
+backend\.venv\Scripts\python -m pip install -r backend\requirements.txt
+```
+
+Copy `backend/.env` from your local environment or create it with at least:
+
+```text
+GEMINI_API_KEY=your_api_key_here
+```
+
+The backend's PDF and image OCR features also require Tesseract OCR and Poppler
+to be installed and available on `PATH`.
+
+Start the backend in one terminal:
+
+```powershell
+backend\.venv\Scripts\python -m uvicorn backend.main:app --reload --port 8000
+```
+
+Start the frontend in a second terminal:
+
+```powershell
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.

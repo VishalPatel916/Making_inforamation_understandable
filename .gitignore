@@ -12,16 +12,31 @@ dist/
 # TypeScript
 *.tsbuildinfo
 
+# Python tooling and coverage
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
 # Environment files
 .env
 .env.*
 !.env.example
+
+# Local secrets and credentials
+*.local
+*.secret
+*.pem
+*.key
 
 # Logs
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+*.log
 
 # Python
 __pycache__/
@@ -33,3 +48,5 @@ venv/
 .DS_Store
 Thumbs.db
 .vscode/
+*.swp
+*.swo

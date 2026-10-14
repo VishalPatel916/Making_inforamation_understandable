@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+python-dotenv
+google-genai
+pydantic
+pytesseract
+python-docx
+pdf2image
+Pillow
+pypdf
