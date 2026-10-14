@@ -1,0 +1,3478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Explain & Act – Blood Warriors India</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Inter:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap">
+<style>
+/* =========================================================================
+   DESIGN TOKENS & BASE THEME
+   Sampled directly from Figma sprint 1 screens:
+   Maroon: #780026, Crimson: #9f1239, Teal: #006a61, Mint: #d6f6f6, 
+   Lavender-blue: #eaedff, Soft Pink: #ffd9dc, Line/Border: #e9dcea
+   ========================================================================= */
+:root {
+  --bg: #faf8ff;
+  --card: #ffffff;
+  --ink: #1a1a33;
+  --mut: #594143;
+  --mar: #780026;
+  --cri: #9f1239;
+  --teal: #006a61;
+  --mint: #d6f6f6;
+  --pink: #ffd9dc;
+  --blue: #eaedff;
+  --line: #e9dcea;
+  --urgent-bg: #fff1f1;
+  --urgent-border: #9f1239;
+  --sh: 0 2px 8px rgba(80,20,50,.08);
+  --sh-lg: 0 4px 16px rgba(80,20,50,.12);
+  --base-font: 16px;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+:root[data-theme="dark"] {
+  --bg: #15121c;
+  --card: #211c2b;
+  --ink: #f3eef8;
+  --mut: #c4b5c0;
+  --mar: #ff9db6;
+  --cri: #ff7a9c;
+  --teal: #5fe3cc;
+  --mint: #123c37;
+  --pink: #4a1d2b;
+  --blue: #2b2a4a;
+  --line: #3a3046;
+  --urgent-bg: #3d141e;
+  --urgent-border: #ff7a9c;
+  --sh: 0 2px 8px rgba(0,0,0,.4);
+}
+
+/* Accessibility: High-contrast mode */
+:root.high-contrast {
+  --bg: #000000 !important;
+  --card: #111111 !important;
+  --ink: #ffffff !important;
+  --mut: #e0e0e0 !important;
+  --mar: #ffb4c8 !important;
+  --cri: #ff6690 !important;
+  --teal: #00ffd5 !important;
+  --mint: #00332a !important;
+  --pink: #3d0014 !important;
+  --blue: #14143a !important;
+  --line: #ffffff !important;
+  --urgent-bg: #550011 !important;
+  --urgent-border: #ffff00 !important;
+}
+:root.high-contrast button, 
+:root.high-contrast .card, 
+:root.high-contrast .banner {
+  border: 2px solid #ffffff !important;
+}
+
+/* Accessibility: Large text mode */
+:root.large-text {
+  --base-font: 19px;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 var(--base-font)/1.55 Inter, "Noto Sans Devanagari", "Noto Sans Telugu", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, .h {
+  font-family: "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Telugu", Inter, system-ui, sans-serif;
+  margin: 0;
+  line-height: 1.25;
+}
+
+/* Accessible Interactive Elements: min 44px touch targets */
+button, a.cta, .chip, .lang, .mode, .step, .fb, input[type="date"], select {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  min-height: 44px;
+  touch-action: manipulation;
+}
+button { cursor: pointer; }
+
+/* Visible Keyboard Focus */
+button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid var(--teal) !important;
+  outline-offset: 3px !important;
+}
+
+.app {
+  max-width: 760px;
+  margin: 0 auto;
+  min-height: 100vh;
+  padding-bottom: 120px;
+  position: relative;
+}
+
+/* Header */
+header {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 20;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--pink);
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  flex: none;
+}
+header .t { flex: 1; min-width: 0; }
+header b {
+  display: block;
+  font: 800 18px "Plus Jakarta Sans", sans-serif;
+  color: var(--mar);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+header small {
+  color: var(--mut);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.header-actions { display: flex; align-items: center; gap: 6px; }
+.ic {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--mint);
+  color: var(--teal);
+  font-size: 20px;
+  display: grid;
+  place-items: center;
+  transition: transform .15s ease;
+}
+.ic:active { transform: scale(0.95); }
+.ic.d {
+  background: var(--blue);
+  color: var(--mar);
+  font-size: 16px;
+  font-weight: 700;
+}
+.ic.a11y {
+  background: var(--pink);
+  color: var(--mar);
+  font-size: 17px;
+}
+
+/* Main Content & Screens */
+main { padding: 0 16px; }
+section { display: none; animation: fadeIn .2s ease-out; }
+section.on { display: block; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  section { animation: none !important; }
+  * { transition: none !important; }
+}
+
+/* Utility UI Components */
+.bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.back {
+  background: none;
+  color: var(--mar);
+  font-weight: 700;
+  padding: 8px 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.pill {
+  background: var(--blue);
+  color: var(--mar);
+  border-radius: 99px;
+  padding: 6px 14px;
+  font: 700 12px "Plus Jakarta Sans", sans-serif;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pill.g { background: var(--mint); color: var(--teal); }
+.pill.r { background: var(--mar); color: #fff; }
+.pill.cri { background: var(--cri); color: #fff; }
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 18px;
+  margin: 14px 0;
+  box-shadow: var(--sh);
+}
+.hero {
+  background: var(--blue);
+  text-align: center;
+  padding: 24px 18px;
+  border-radius: 20px;
+}
+.hero .i {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--pink);
+  margin: 0 auto 12px;
+  display: grid;
+  place-items: center;
+  font-size: 28px;
+}
+.hero h1 { font-size: 27px; color: var(--ink); }
+.hero p { color: var(--mut); margin: 8px 0 14px; }
+.banner {
+  background: var(--mint);
+  border-radius: 14px;
+  padding: 12px 16px;
+  margin: 14px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: var(--teal);
+  flex-wrap: wrap;
+}
+.banner span { color: var(--mut); }
+
+/* Urgent Banner */
+.urgent-banner {
+  background: var(--urgent-bg);
+  border: 2px solid var(--urgent-border);
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin: 14px 0;
+  box-shadow: var(--sh-lg);
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.urgent-icon {
+  font-size: 28px;
+  line-height: 1;
+  flex: none;
+}
+.urgent-content h4 {
+  margin: 0 0 4px;
+  color: var(--cri);
+  font: 800 16px "Plus Jakarta Sans", sans-serif;
+  letter-spacing: .02em;
+}
+.urgent-content p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+/* Language & Role Cards */
+.lang, .role-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  margin: 12px 0;
+  transition: border-color .15s ease, transform .1s ease;
+}
+.lang:active, .role-card:active { transform: scale(0.99); }
+.lang.sel, .role-card.sel {
+  border-color: var(--cri);
+  box-shadow: var(--sh);
+  background: var(--card);
+}
+.lang .r, .role-card .r {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--blue);
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 800;
+}
+.lang.sel .r, .role-card.sel .r {
+  background: var(--cri);
+}
+.lang div, .role-card div { flex: 1; }
+.lang b, .role-card b {
+  font: 700 20px "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Telugu", sans-serif;
+  display: block;
+}
+.lang small, .role-card small {
+  display: block;
+  color: var(--mut);
+  font-size: 13px;
+  margin-top: 3px;
+}
+
+/* CTAs and Action Buttons */
+.cta {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  background: var(--mar);
+  color: #fff !important;
+  font: 700 17px "Plus Jakarta Sans", sans-serif;
+  padding: 14px 18px;
+  border-radius: 14px;
+  box-shadow: var(--sh);
+  margin: 12px 0;
+  text-decoration: none;
+  transition: opacity .15s ease, transform .1s ease;
+}
+.cta:active { transform: scale(0.98); }
+.cta.t { background: var(--teal); }
+.cta.s { background: var(--blue); color: var(--mar) !important; box-shadow: none; }
+.cta.outline { background: transparent; border: 2px solid var(--mar); color: var(--mar) !important; }
+.note {
+  background: var(--blue);
+  border-radius: 12px;
+  padding: 12px 14px;
+  color: var(--mut);
+  font-size: 14px;
+}
+.note.g { background: var(--mint); color: var(--teal); }
+.note.warn { background: var(--pink); color: var(--mar); }
+
+/* Textarea & Tools */
+textarea {
+  width: 100%;
+  min-height: 140px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 16px/1.6 Inter, "Noto Sans Devanagari", "Noto Sans Telugu", sans-serif;
+  resize: vertical;
+  padding: 10px 0;
+}
+.tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--mut);
+  font-size: 13px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.chip {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--mar);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chip:active { background: var(--blue); }
+.action-toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.chip.active-recording {
+  background: var(--cri);
+  color: #fff;
+  animation: pulseRecording 1.5s infinite;
+}
+@keyframes pulseRecording {
+  0% { box-shadow: 0 0 0 0 rgba(160,22,66,0.5); }
+  70% { box-shadow: 0 0 0 10px rgba(160,22,66,0); }
+  100% { box-shadow: 0 0 0 0 rgba(160,22,66,0); }
+}
+
+/* Mode toggles */
+.mode {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+  background: var(--blue);
+  border: 2px solid transparent;
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin: 8px 0;
+}
+.mode.sel {
+  background: var(--pink);
+  border-color: var(--mar);
+}
+.mode .m {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--card);
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  flex: none;
+}
+.mode.sel .m { background: var(--mar); color: #fff; }
+.mode small { display: block; color: var(--mut); font-size: 12px; }
+.mode div { flex: 1; }
+.mode b { font: 700 17px "Plus Jakarta Sans", sans-serif; }
+
+/* Quick Questions */
+.q {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin: 8px 0;
+  text-align: left;
+  font-weight: 600;
+  box-shadow: var(--sh);
+}
+.q i { color: var(--mar); font-style: normal; font-size: 20px; }
+
+/* Explanation / Summary Styles & Source Highlighting */
+.sum {
+  background: var(--pink);
+  border-color: var(--pink);
+}
+.sum p {
+  font: 500 18px/1.6 "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Telugu", sans-serif;
+  margin: 8px 0;
+}
+.src-jump {
+  cursor: pointer;
+  border-bottom: 2px dashed var(--mar);
+  padding: 2px 2px;
+  border-radius: 4px;
+  transition: background .2s ease;
+  display: inline;
+}
+.src-jump:hover, .src-jump:focus {
+  background: rgba(160,22,66,0.15);
+}
+.src-jump-badge {
+  font-size: 11px;
+  vertical-align: middle;
+  background: var(--mar);
+  color: #fff;
+  padding: 2px 6px;
+  border-radius: 6px;
+  margin-left: 4px;
+  font-weight: 700;
+}
+
+.warn {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  font-weight: 600;
+  margin-top: 10px;
+}
+.pt {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.pt:last-child { border: 0; }
+.pt .m {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--blue);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.pt small { display: block; color: var(--mut); font-size: 12px; letter-spacing: .04em; }
+.pt b { font: 700 16px "Plus Jakarta Sans", sans-serif; }
+
+/* Steps Checklist */
+.step {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px;
+  margin: 10px 0;
+}
+.step .cb {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--blue);
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 800;
+}
+.step.done .cb { background: var(--teal); }
+.step.done b { text-decoration: line-through; opacity: .7; }
+.step small { display: block; color: var(--mar); font-weight: 800; font-size: 12px; }
+.step b { font: 700 16px "Plus Jakarta Sans", sans-serif; }
+
+/* Actions Bar for Dates */
+.date-actions-bar {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.btn-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--blue);
+  color: var(--mar);
+  font: 700 13px "Plus Jakarta Sans", sans-serif;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.btn-action.done {
+  background: var(--mint);
+  color: var(--teal);
+  border-color: var(--teal);
+}
+
+/* Source Document & Monospace styling */
+.doc { border-top: 6px solid var(--teal); padding: 16px; }
+.mono {
+  font: 400 14px/1.7 "Courier New", ui-monospace, monospace;
+}
+.mono h4 {
+  margin: 0 0 10px;
+  color: var(--mar);
+  border-left: 4px solid var(--mar);
+  padding: 6px 12px;
+  background: var(--blue);
+}
+.mono p { margin: 8px 0; }
+.crit {
+  border-left: 4px solid var(--teal);
+  background: var(--blue);
+  padding: 10px 14px;
+  border-radius: 0 10px 10px 0;
+  margin: 10px 0;
+}
+.source-highlight-block {
+  padding: 6px 8px;
+  border-radius: 8px;
+  transition: all .3s ease;
+}
+.source-highlight-block.highlighted {
+  background: #fff3cd !important;
+  color: #533f03 !important;
+  border: 2px solid #e0a800 !important;
+  box-shadow: 0 0 14px rgba(224,168,0,0.4);
+}
+
+/* Feedback & Support */
+.split { display: grid; gap: 12px; }
+.yn {
+  display: block;
+  width: 100%;
+  border-radius: 99px;
+  padding: 10px;
+  font: 700 16px "Plus Jakarta Sans", sans-serif;
+}
+.yes { background: var(--teal); color: #fff; }
+.no { background: var(--blue); color: var(--ink); }
+.org { background: var(--blue); border-radius: 12px; padding: 12px; }
+.org b { font: 700 16px "Plus Jakarta Sans", sans-serif; }
+.fb {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  border-radius: 14px;
+  padding: 14px;
+  margin: 10px 0;
+  background: var(--blue);
+}
+.fb.sel { background: var(--pink); color: var(--mar); }
+.fb small { display: block; color: var(--mut); }
+
+/* Donor Flow Styles */
+.donor-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin: 16px 0;
+}
+.donor-stat-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  text-align: center;
+}
+.donor-stat-card .num {
+  font: 800 24px "Plus Jakarta Sans", sans-serif;
+  color: var(--cri);
+}
+.donor-stat-card .lbl {
+  font-size: 12px;
+  color: var(--mut);
+  margin-top: 2px;
+}
+
+/* Questionnaire styles */
+.q-item {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  margin: 12px 0;
+}
+.q-title {
+  font: 700 16px "Plus Jakarta Sans", sans-serif;
+  margin-bottom: 6px;
+  display: flex;
+  gap: 8px;
+}
+.q-desc {
+  font-size: 13px;
+  color: var(--mut);
+  margin-bottom: 12px;
+}
+.q-btns {
+  display: flex;
+  gap: 10px;
+}
+.q-btn {
+  flex: 1;
+  border: 2px solid var(--line);
+  background: var(--card);
+  border-radius: 10px;
+  padding: 10px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.q-btn.sel-yes {
+  background: var(--mint);
+  border-color: var(--teal);
+  color: var(--teal);
+}
+.q-btn.sel-no {
+  background: var(--pink);
+  border-color: var(--cri);
+  color: var(--cri);
+}
+
+/* Match Requests */
+.filter-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 6px 0 12px;
+  -webkit-overflow-scrolling: touch;
+}
+.filter-chip {
+  padding: 6px 14px;
+  border-radius: 99px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--blue);
+  color: var(--mar);
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.filter-chip.active {
+  background: var(--mar);
+  color: #fff;
+}
+.req-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  margin: 12px 0;
+  box-shadow: var(--sh);
+}
+.req-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.req-group {
+  font: 800 22px "Plus Jakarta Sans", sans-serif;
+  color: var(--cri);
+  background: var(--pink);
+  padding: 4px 12px;
+  border-radius: 10px;
+}
+
+/* Tabs & Guide */
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.tab {
+  padding: 10px 14px;
+  font: 700 14px "Plus Jakarta Sans", sans-serif;
+  color: var(--mut);
+  background: none;
+  border-bottom: 3px solid transparent;
+}
+.tab.active {
+  color: var(--mar);
+  border-color: var(--mar);
+}
+
+/* Modals & Overlays */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15,10,25,0.7);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  backdrop-filter: blur(4px);
+  animation: fadeIn .15s ease-out;
+}
+.modal-card {
+  background: var(--card);
+  border-radius: 20px;
+  width: 100%;
+  max-width: 520px;
+  padding: 22px;
+  box-shadow: var(--sh-lg);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+/* OCR Scanner Animation */
+.scanner-box {
+  width: 100%;
+  height: 180px;
+  background: var(--blue);
+  border-radius: 14px;
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  margin: 14px 0;
+}
+.scanner-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--cri);
+  box-shadow: 0 0 12px var(--cri);
+  animation: scanAnim 2s infinite ease-in-out;
+}
+@keyframes scanAnim {
+  0% { top: 5%; }
+  50% { top: 90%; }
+  100% { top: 5%; }
+}
+
+/* Bottom Navigation */
+nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+nav .in { max-width: 760px; margin: 0 auto; }
+nav .row { display: grid; grid-template-columns: repeat(4, 1fr); }
+nav.donor-nav .row { grid-template-columns: repeat(5, 1fr); }
+nav button {
+  background: none;
+  padding: 8px 2px;
+  font: 600 12px "Plus Jakarta Sans", sans-serif;
+  color: var(--mut);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 52px;
+}
+nav button span { font-size: 20px; line-height: 1.1; }
+nav button.on { color: var(--mar); font-weight: 800; }
+nav p {
+  margin: 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--mut);
+  padding: 0 12px 6px;
+}
+
+/* Toast */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 115px;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--bg);
+  padding: 10px 20px;
+  border-radius: 99px;
+  font-weight: 600;
+  font-size: 14px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s, transform .2s;
+  z-index: 99;
+  text-align: center;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0,0,0,.3);
+}
+.toast.on { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+.hide { display: none !important; }
+
+@media (min-width: 800px) {
+  main { padding: 0 24px; }
+  .split { grid-template-columns: 1fr 1fr; }
+  .hero h1 { font-size: 32px; }
+  .sum p { font-size: 20px; }
+  .donor-stat-grid { grid-template-columns: repeat(4, 1fr); }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- =======================================================================
+     HEADER (Shared across patient & donor flows)
+     ======================================================================= -->
+<header id="hd" class="hide">
+  <div class="logo" aria-hidden="true">🩸</div>
+  <div class="t">
+    <b id="hdTitle">Explain &amp; Act</b>
+    <small id="sub"><span id="roleBadge" class="pill" style="font-size:10px;padding:2px 8px">Patient</span> <span id="hdSubText">Ask &amp; Explain</span></small>
+  </div>
+  <div class="header-actions">
+    <!-- Accessibility Menu button -->
+    <button class="ic a11y" id="btnA11y" aria-label="Accessibility settings" title="Accessibility options">⚙️</button>
+    <!-- Volunteer helpline link -->
+    <a class="ic" id="btnVolHeader" href="tel:+918000012345" aria-label="Call Blood Warriors volunteer helpline" title="Talk to Volunteer">🎧</a>
+    <!-- Switch Role / Profile icon -->
+    <button class="ic d" id="btnRoleSwitch" aria-label="Switch between Patient and Donor mode" title="Switch Role">👥</button>
+  </div>
+</header>
+
+<main>
+
+<!-- =======================================================================
+     SCREEN 1: WELCOME & LANGUAGE SELECTION (Step 1 of 5)
+     ======================================================================= -->
+<section id="s1" class="on">
+  <div class="banner">
+    <div>
+      <b class="h" style="font-size:12px;letter-spacing:.05em" id="brandTag">BLOOD WARRIORS INDIA</b><br>
+      <span id="brandSub">Thalassemia Care &amp; Support Companion</span>
+    </div>
+    <span class="pill r" id="step1Pill">Step 1 of 5</span>
+  </div>
+
+  <div class="card hero">
+    <div class="i" aria-hidden="true">文</div>
+    <h1 id="welcomeTitle">Welcome to Explain &amp; Act</h1>
+    <p id="welcomeDesc">Understand your hospital notices in simple terms, verify official sources, and take timely care steps.</p>
+    <span class="pill g" id="selLbl">✓ Selected: English</span>
+  </div>
+
+  <div style="display:flex;justify-content:space-between;align-items:center;margin:20px 0 10px">
+    <b class="h" id="chooseLangTitle" style="font-size:18px">Choose your language</b>
+    <small id="langCount">3 available</small>
+  </div>
+  <div id="langs"></div>
+
+  <button class="cta" id="btnContinueFromLang" data-go="1b">Continue to Select Role →</button>
+  <div class="note" id="langNote">🛡 Private, anonymous &amp; secure • Available in English, हिन्दी, and తెలుగు</div>
+</section>
+
+<!-- =======================================================================
+     SCREEN 1b: ROLE PICKER (Patient / Caregiver vs Blood Donor)
+     ======================================================================= -->
+<section id="s1b">
+  <div class="bar">
+    <button class="back" data-go="1">← <span id="backToLang">Back to Language</span></button>
+    <span class="pill" id="roleStepPill">Choose Your Companion Mode</span>
+  </div>
+
+  <h2 style="font-size:26px;color:var(--mar);margin:10px 0 6px" id="roleTitle">Who are you using this for?</h2>
+  <p style="color:var(--mut);margin-bottom:18px" id="roleSubtitle">Select your role so we can personalize tools, guides, and volunteer handoffs.</p>
+
+  <div class="role-card sel" id="roleCardPatient" data-role="patient" tabindex="0" role="button" aria-pressed="true">
+    <span class="r">✓</span>
+    <div>
+      <b id="rolePatTitle">I'm a Patient or Caregiver</b>
+      <small id="rolePatDesc">Understand hospital transfusion circulars, lab tests, ferritin schedules, and day-care instructions in simple words.</small>
+    </div>
+  </div>
+
+  <div class="role-card" id="roleCardDonor" data-role="donor" tabindex="0" role="button" aria-pressed="false">
+    <span class="r"></span>
+    <div>
+      <b id="roleDonTitle">I'm a Blood Donor</b>
+      <small id="roleDonDesc">Check donation eligibility, calculate your next eligible donation date, view urgent transfusion requests, and prepare safely.</small>
+    </div>
+  </div>
+
+  <button class="cta" id="btnConfirmRole">Proceed with Selected Role →</button>
+  <div class="note g" id="roleSafetyNote">🔒 No personal identity or patient health records are ever shared on the donor side.</div>
+</section>
+
+<!-- =======================================================================
+     PATIENT FLOW - SCREEN 2: ASK & EXPLAIN INPUT (Step 2 of 5)
+     ======================================================================= -->
+<section id="s2">
+  <div class="bar">
+    <button class="back" data-go="1b">← <span id="backToRole">Back to Role Selection</span></button>
+    <span class="pill" id="s2StepPill">Step 2 of 5: Enter Information</span>
+  </div>
+
+  <span class="pill g" id="s2Badge">Caregiver &amp; Patient Companion</span>
+  <h2 style="font-size:26px;color:var(--mar);margin:10px 0 6px" id="s2Title">Enter Information to Explain</h2>
+  <p style="color:var(--mut)" id="s2Desc">Paste your hospital notice, lab message, upload a printed document, or write your question below.</p>
+
+  <div class="banner" style="background:var(--blue);color:var(--mar)">
+    <b><span id="lblLang">Language:</span> <span id="lgNow" style="color:var(--mar)">English</span></b>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="chip" id="sample">📄 <span id="btnSampleText">Load sample notice</span></button>
+    </div>
+  </div>
+
+  <!-- Action Toolbar: Scan/Upload, Mic input, Clear -->
+  <div class="action-toolbar">
+    <input type="file" id="scanInput" accept=".pdf,.docx,.txt,.jpg,.jpeg,.png" style="display:none" aria-label="Upload a document or photo of a notice">
+    <button class="chip" id="btnScan">📷 <span id="btnScanText">Scan or upload notice</span></button>
+    <button class="chip" id="btnMic">🎙 <span id="btnMicText">Voice input (Mic)</span></button>
+    <button class="chip" id="clear" style="background:var(--blue);margin-left:auto">🧹 <span id="btnClearText">Clear</span></button>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <b class="h" style="color:var(--mar);font-size:13px" id="noticeBoxHeading">NOTICE OR CLINICAL MESSAGE</b>
+      <span id="recordingBadge" class="pill cri hide" style="font-size:11px">● Listening... Speak now</span>
+    </div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:8px 0">
+    <textarea id="txt" aria-label="Notice or doctor's message" placeholder="Paste your hospital notice, lab slip, or ask a question…"></textarea>
+    <div class="tools">
+      <span id="lblPrivate">🔒 Private &amp; Anonymous</span>
+      <span id="cnt">0 chars</span>
+    </div>
+  </div>
+
+  <h3 style="margin:18px 0 6px" id="chooseActionHeading">Choose what to do:</h3>
+  <div class="split">
+    <button class="mode sel" data-mode="explain">
+      <span class="m">📖</span>
+      <div>
+        <b id="modeExplainTitle">Explain this</b>
+        <small id="modeExplainDesc">Simplified summary &amp; step checklist</small>
+      </div>
+    </button>
+    <button class="mode" data-mode="ask">
+      <span class="m">💬</span>
+      <div>
+        <b id="modeAskTitle">Ask a question</b>
+        <small id="modeAskDesc">Query deadlines, Hb, diet, or day-care rules</small>
+      </div>
+    </button>
+  </div>
+
+  <div class="note g" style="margin-top:14px" id="safeGuidanceNote">
+    <b>Safe Guidance:</b> Built with validated protocols from Blood Warriors India transfusion advisory.
+  </div>
+
+  <button class="cta" id="go">Explain This Information →</button>
+
+  <div class="card" style="background:var(--blue)">
+    <b class="h" style="font-size:18px" id="quickQuestionsHeading">Quick questions you can tap</b>
+    <div id="qs"></div>
+  </div>
+</section>
+
+<!-- =======================================================================
+     "I'M NOT SURE" STATE (Triggered when clinical/medication query detected)
+     ======================================================================= -->
+<section id="s-notsure">
+  <div class="bar">
+    <button class="back" data-go="2">← <span id="notSureBack">Back to Edit Question</span></button>
+    <span class="pill cri">Safety Guidance • Doctor Required</span>
+  </div>
+
+  <div class="card hero" style="background:var(--pink);text-align:left;display:flex;gap:14px;align-items:flex-start">
+    <div class="i" style="background:var(--mar);color:#fff;margin:0;flex:none;width:54px;height:54px;font-size:26px">⚠️</div>
+    <div>
+      <h2 style="font-size:22px;color:var(--mar)" id="notSureHeroTitle">I'm not sure: Clinical Question Detected</h2>
+      <p style="margin:6px 0 0;color:var(--ink)" id="notSureHeroDesc">Your question appears to ask about medication dosages, active symptoms, or medical decisions.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="color:var(--mar);font-size:18px;margin-bottom:8px" id="notSureWhyTitle">Why we cannot answer this automatically</h3>
+    <p style="color:var(--mut);line-height:1.6" id="notSureWhyText">
+      Explain &amp; Act is designed to clarify administrative hospital circulars, transfusion booking schedules, and lab test instructions. For personal medicines (like Kelfer, Desirox, Asunra, Hydroxyurea) or acute symptoms (fever, bone pain, vomiting), automated rules cannot safely advise you.
+    </p>
+
+    <div class="note warn" style="margin:14px 0">
+      <b>🚨 Emergency Warning:</b> If you or your child are experiencing sudden high fever, chills, chest pain, or breathing trouble after a transfusion, please proceed to your hospital emergency casualty immediately.
+    </div>
+
+    <h4 style="margin:16px 0 8px;font-size:16px" id="notSureActionsTitle">What you can do right now:</h4>
+    
+    <a class="cta" href="tel:+918000012345" style="text-decoration:none">
+      🎧 <span id="notSureCallBtn">Call Blood Warriors Volunteer Doctor / Peer Navigator</span>
+    </a>
+
+    <button class="cta t" id="btnNotSureWhatsApp" style="text-decoration:none">
+      💬 <span id="notSureChatBtn">Connect via WhatsApp Helpline</span>
+    </button>
+
+    <button class="cta s" data-go="2">
+      ✎ <span id="notSureRephraseBtn">Rephrase as a hospital notice query</span>
+    </button>
+  </div>
+</section>
+
+<!-- =======================================================================
+     PATIENT FLOW - SCREEN 3: EXPLANATION RESULT (Step 3 of 5)
+     ======================================================================= -->
+<section id="s3">
+  <div class="bar">
+    <button class="back" data-go="2">← <span id="s3Back">Back to Enter Information</span></button>
+    <span class="pill" id="s3StepPill">Step 3 of 5: Explanation &amp; Next Steps</span>
+  </div>
+
+  <!-- Urgent banner: shown when the explanation flags a deadline within ~48 hours -->
+  <div class="urgent-banner hide" id="urgentBanner">
+    <span class="urgent-icon" aria-hidden="true">🚨</span>
+    <div class="urgent-content">
+      <h4 id="urgentBannerTitle">URGENT ACTION NEEDED (Within 24 Hours)</h4>
+      <p id="urgentBannerText">Cross-match sample deadline is <b>Wednesday at 2:00 PM (Tomorrow)</b>. Lab needs 18 hours for NAT cross-match testing; missing this delays Thursday's transfusion.</p>
+    </div>
+  </div>
+
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+    <span class="pill g" id="s3ParsedBadge">✓ Parsed &amp; Simplified</span>
+    <div style="display:flex;gap:6px">
+      <button class="chip" id="listen" style="border-radius:99px;background:var(--blue)">🔊 <span id="btnListenText">Listen</span></button>
+    </div>
+  </div>
+
+  <h2 style="font-size:26px;margin:10px 0 4px" id="s3Heading">Here's what it means</h2>
+  <p style="color:var(--mut);margin:0 0 14px" id="s3Subheading">Carefully translated from your clinical notification into plain, actionable language.</p>
+
+  <!-- Plain language summary card with interactive tap-to-highlight citations -->
+  <div class="card sum">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <b class="h" style="color:var(--mar);font-size:12px" id="sumLabel">WHAT IT MEANS</b>
+      <small style="color:var(--mut);font-size:11px" id="tapHint">Tap underlined text to see source</small>
+    </div>
+    <h3 id="sumTitle">Plain language summary</h3>
+
+    <!-- Filled from the backend by renderResult() -->
+    <div id="sumTxt"></div>
+
+    <div class="warn hide" id="warnTxt"></div>
+  </div>
+
+  <div id="explainOnly">
+    <h3 style="margin:18px 0 8px" id="importantPointsTitle">ⓘ Important points</h3>
+    <div class="card" id="points"></div>
+
+    <div class="card hide" style="background:var(--blue)" id="noticeCard">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <b class="h" id="patientNoticeCardTitle">⚠ Notice for patients</b>
+        <span class="pill r" id="actionNeededPill">ACTION NEEDED</span>
+      </div>
+      <p style="margin:8px 0 0" id="noticeText"></p>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:20px">
+      <h3 id="nextStepsHeading">What you need to do next</h3>
+      <span class="pill g" id="prog">0 of 0 done</span>
+    </div>
+    <div id="steps"></div>
+  </div>
+
+  <!-- Follow-up questions (POST /api/chat) -->
+  <div class="card" id="chatCard">
+    <b class="h" style="font-size:18px" id="chatHeading">Ask a follow-up question</b>
+    <div id="chatLog" style="margin-top:8px"></div>
+    <textarea id="chatInput" style="min-height:70px;border:2px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px" aria-label="Follow-up question"></textarea>
+    <button class="cta" id="chatSend" style="margin-top:10px">Ask →</button>
+  </div>
+
+  <!-- Source card: your document (Explain) or platform sources (Ask) -->
+  <div class="card">
+    <div class="org" style="display:flex;gap:12px;align-items:center;background:none;padding:0">
+      <span class="logo" style="background:var(--mar);color:#fff">✔</span>
+      <div>
+        <b class="h" style="color:var(--mar);font-size:12px" id="sourceCardTag">SOURCE</b><br>
+        <b id="sourceCardTitle"></b><br>
+        <small style="color:var(--mut)" id="sourceCardSub"></small>
+      </div>
+    </div>
+    <div id="sourceList"></div>
+    <button class="cta" data-go="4" style="margin-top:14px" id="btnViewSource">View Original Source &amp; Highlight →</button>
+  </div>
+
+  <!-- Feedback prompt -->
+  <div class="card" style="text-align:center">
+    <b class="h" style="font-size:18px" id="fbPromptTitle">Was this explanation clear?</b>
+    <div class="split" style="margin:12px 0">
+      <button class="yn yes" data-fb="yes" id="btnFbYes">✓ Yes, I understood</button>
+      <button class="yn no" data-fb="no" id="btnFbNo">? I still have questions</button>
+    </div>
+    <button class="back" data-go="5" style="font-size:14px;margin:0 auto" id="linkToStep5">Continue to Feedback &amp; Volunteer Help →</button>
+  </div>
+
+  <!-- Volunteer Support Card -->
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <b class="h" style="font-size:18px" id="volHelpTitle">♡ Need more help?</b>
+      <span class="pill g" id="volAvailPill">Volunteer available within 15 mins</span>
+    </div>
+    <div class="org" style="margin:12px 0">
+      <b id="volNavTitle">Volunteer Peer Navigator</b><br>
+      <small style="color:var(--mut)" id="volNavDesc">Trained caregivers &amp; advocates who understand your transfusion journey</small>
+    </div>
+    <a class="cta" href="tel:+918000012345" style="text-decoration:none" id="btnTalkVol">🎧 Talk to a Blood Warriors Volunteer</a>
+  </div>
+</section>
+
+<!-- =======================================================================
+     PATIENT FLOW - SCREEN 4: ORIGINAL SOURCE (Step 4 of 5)
+     ======================================================================= -->
+<section id="s4">
+  <div class="bar">
+    <button class="back" data-go="3">← <span id="backToExpl">Back to Explanation</span></button>
+    <span class="pill" id="s4StepPill">Step 4 of 5: Original Source</span>
+  </div>
+
+  <h2 style="font-size:26px;margin:6px 0" id="s4Title">Original information</h2>
+
+  <div class="card" style="background:var(--blue)">
+    <h3 style="color:var(--mar);font-size:18px" id="hospitalTextHeading">Hospital original text — exactly as published</h3>
+    <p style="margin:6px 0 0;font-size:14px" id="hospitalTextDesc">This is unedited hospital information for verification with your doctor or volunteer. It has no AI simplification so you can inspect the exact medical record with full clinical integrity.</p>
+  </div>
+
+  <!-- Verbatim Source Box with target ids for jumping -->
+  <div class="card doc">
+    <div class="org" style="display:flex;justify-content:flex-end;gap:8px">
+      <span class="pill" id="verbatimPill">VERBATIM COPY</span>
+    </div>
+
+    <!-- The text the user entered, with the sentences the explanation cites marked -->
+    <div class="mono" id="orig" style="white-space:pre-wrap"></div>
+
+    <div style="display:flex;justify-content:flex-end;align-items:center;margin-top:14px;flex-wrap:wrap;gap:8px">
+      <button class="chip" id="copy" style="background:var(--blue)">⧉ <span id="copyBtnText">Copy text</span></button>
+    </div>
+  </div>
+
+  <div class="card" style="background:var(--blue)">
+    <h3 style="font-size:18px" id="readTogetherHeading">Need someone to read this with you?</h3>
+    <p style="margin:6px 0;color:var(--mut);font-size:14px" id="readTogetherDesc">Medical terms can be complicated. A verified health buddy can read it aloud for you right now.</p>
+    <a class="cta t" href="tel:+918000012345" style="text-decoration:none;font-size:16px" id="btnCallReadTogether">📞 Call volunteer to read together</a>
+  </div>
+
+  <button class="cta" data-go="5" id="btnContinueFeedback">Continue to Feedback &amp; Volunteer Help →</button>
+  <button class="cta s" data-go="3" id="btnBackExplanation">← Back to Explanation</button>
+</section>
+
+<!-- =======================================================================
+     PATIENT FLOW - SCREEN 5: FEEDBACK & HUMAN SUPPORT (Step 5 of 5)
+     ======================================================================= -->
+<section id="s5">
+  <div class="bar">
+    <button class="back" data-go="4">← <span id="backToSource">Back to Original Source</span></button>
+    <span class="pill" id="s5StepPill">Step 5 of 5: Feedback &amp; Support</span>
+  </div>
+
+  <div class="card hero" style="text-align:left;display:flex;gap:14px;align-items:flex-start;background:var(--blue)">
+    <div class="i" style="background:var(--mint);margin:0;flex:none;width:52px;height:52px;font-size:22px">♡</div>
+    <div>
+      <h2 style="font-size:24px" id="s5HeroTitle">Was this helpful?</h2>
+      <p style="margin:4px 0 0;font-size:14px" id="s5HeroDesc">Did you understand what the information meant? Let us know so we can improve clarity or connect you with human volunteer help.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="font-size:19px;margin-bottom:12px" id="s5FeedbackQuestion">Did you understand what the information meant?</h3>
+    <button class="fb" data-fb="yes">
+      <span class="pill g">✓</span>
+      <div>
+        <b id="fbYesTitle">Yes, I understood</b>
+        <small id="fbYesDesc">Everything is clear and actionable</small>
+      </div>
+    </button>
+    <button class="fb" data-fb="no">
+      <span class="pill r">?</span>
+      <div>
+        <b id="fbNoTitle">I still have questions</b>
+        <small id="fbNoDesc">I need further guidance from a human coordinator</small>
+      </div>
+    </button>
+
+    <div class="note" style="margin-top:14px" id="fbVolunteerBox">
+      <span id="fbVolunteerPrompt">You can ask another question or get help directly from a Blood Warriors volunteer.</span>
+      <a class="cta" href="tel:+918000012345" style="text-decoration:none;font-size:16px;margin-top:10px" id="btnCallVolunteerCare">📞 Talk to a volunteer</a>
+      <button class="cta s" style="background:var(--card);color:var(--teal);font-size:16px;box-shadow:var(--sh)" data-go="2" id="btnAskAnother">✎ Ask another question</button>
+    </div>
+  </div>
+
+  <div class="card" style="padding:0;overflow:hidden">
+    <div style="background:linear-gradient(135deg,#0b5a52,#7a0026);color:#fff;padding:48px 16px 14px">
+      <small class="h" style="letter-spacing:.08em" id="communityTag">COMMUNITY CARE NETWORK</small>
+    </div>
+    <div style="padding:18px">
+      <h3 id="peerSupportHeading">Blood Warriors Peer Support</h3>
+      <p style="color:var(--mut);font-size:14px" id="peerSupportDesc">Our volunteers are trained community members, advocates, and caregivers who can help explain notices and coordinate with transfusion day care units. Available 9 AM - 8 PM IST.</p>
+      <span class="pill g" id="activeTodayPill">● Active Today &nbsp; Toll-free • Hindi, Telugu, English</span>
+    </div>
+  </div>
+
+  <!-- Non-replacement Disclaimer -->
+  <div class="note g" id="medicalDisclaimer">
+    ⓘ <b>Important Safety Disclaimer:</b> The system explains available notice information but does not replace medical or human doctor support. Always confirm your clinical transfusion schedules and medications directly with your treating hematologist.
+  </div>
+
+  <button class="cta s" id="restart">↻ <span id="btnRestartText">Start a New Explanation</span></button>
+  <p style="text-align:center;color:var(--mut);font-size:13px" id="servingStat">Serving 4,200+ Thalassemia warriors across India</p>
+</section>
+
+<!-- =======================================================================
+     DONOR FLOW - SCREEN D1: DONOR HOME
+     ======================================================================= -->
+<section id="s-dhome">
+  <div class="banner">
+    <div>
+      <b class="h" style="font-size:12px;letter-spacing:.05em" id="donBrandTag">BLOOD WARRIORS • DONOR NETWORK</b><br>
+      <span id="donBrandSub">Voluntary Lifeline for Thalassemia</span>
+    </div>
+    <button class="pill" id="btnSwitchToPatientTop">Switch to Patient Mode</button>
+  </div>
+
+  <div class="card hero" style="background:linear-gradient(180deg,var(--blue) 0%,var(--card) 100%)">
+    <div class="i" style="background:var(--pink);color:var(--cri)">🩸</div>
+    <h1 id="donHomeTitle">Be a Lifeline for Thalassemia Warriors</h1>
+    <p id="donHomeDesc">Children and individuals with Thalassemia Major require regular, leukodepleted blood transfusions every 2 to 3 weeks to survive and thrive.</p>
+    <button class="cta" data-go="d-elig" id="btnStartEligCheck">Check If You Can Donate Blood →</button>
+  </div>
+
+  <!-- Impact stats -->
+  <div class="donor-stat-grid">
+    <div class="donor-stat-card">
+      <div class="num">1</div>
+      <div class="lbl" id="stat1Lbl">Donation gives 3-4 weeks of life</div>
+    </div>
+    <div class="donor-stat-card">
+      <div class="num">2-3</div>
+      <div class="lbl" id="stat2Lbl">Weeks transfusion frequency</div>
+    </div>
+    <div class="donor-stat-card">
+      <div class="num">4,200+</div>
+      <div class="lbl" id="stat3Lbl">Warriors supported in India</div>
+    </div>
+    <div class="donor-stat-card">
+      <div class="num">100%</div>
+      <div class="lbl" id="stat4Lbl">Voluntary, safe &amp; filtered</div>
+    </div>
+  </div>
+
+  <!-- Quick action cards -->
+  <h3 style="margin:20px 0 10px" id="donQuickHeading">Donor Services</h3>
+  <div class="split">
+    <div class="card" style="margin:0" tabindex="0" role="button" data-go="d-elig">
+      <b style="font-size:18px;color:var(--cri)" id="cardEligTitle">📋 Eligibility Checker</b>
+      <p style="color:var(--mut);font-size:13px;margin:6px 0 12px" id="cardEligDesc">1-minute questionnaire based on National Blood Transfusion Council criteria.</p>
+      <span class="pill g" id="cardEligPill">Instant Check →</span>
+    </div>
+
+    <div class="card" style="margin:0" tabindex="0" role="button" data-go="d-calc">
+      <b style="font-size:18px;color:var(--mar)" id="cardCalcTitle">📅 Next Donation Date</b>
+      <p style="color:var(--mut);font-size:13px;margin:6px 0 12px" id="cardCalcDesc">Calculate when you are eligible again and set calendar reminders.</p>
+      <span class="pill" id="cardCalcPill">Calculate Date →</span>
+    </div>
+
+    <div class="card" style="margin:0" tabindex="0" role="button" data-go="d-req">
+      <b style="font-size:18px;color:var(--teal)" id="cardReqTitle">🚨 Urgent Requests</b>
+      <p style="color:var(--mut);font-size:13px;margin:6px 0 12px" id="cardReqDesc">Find active, anonymous transfusion cohort requests filtered by city &amp; blood group.</p>
+      <span class="pill cri" id="cardReqPill">View Requests →</span>
+    </div>
+
+    <div class="card" style="margin:0" tabindex="0" role="button" data-go="d-guide">
+      <b style="font-size:18px;color:var(--ink)" id="cardGuideTitle">📖 What to Expect</b>
+      <p style="color:var(--mut);font-size:13px;margin:6px 0 12px" id="cardGuideDesc">Step-by-step preparation, donation experience, and recovery guidance.</p>
+      <span class="pill" id="cardGuidePill">Read Guide →</span>
+    </div>
+  </div>
+
+  <!-- Impact Message Card -->
+  <div class="card" style="background:var(--pink);margin-top:20px">
+    <b class="h" style="color:var(--mar);font-size:18px" id="impactTitle">Your Impact as a Blood Warrior Donor</b>
+    <p style="margin:8px 0;line-height:1.6" id="impactText">
+      "Regular blood donation transforms a child's life from chronic weakness into attending school, playing sports, and dreaming of the future. By donating regularly, you ensure no transfusion is delayed due to blood shortages."
+    </p>
+    <small style="color:var(--mut)" id="impactAuthor">— Blood Warriors India Transfusion Advisory Committee</small>
+  </div>
+
+  <!-- Volunteer Donor Coordinator -->
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <b class="h" style="font-size:18px" id="donCoordTitle">Have questions about donating?</b>
+      <span class="pill g" id="donCoordStatus">Coordinator Online</span>
+    </div>
+    <p style="color:var(--mut);font-size:14px;margin:8px 0" id="donCoordDesc">Speak directly with our voluntary donor coordinator for hospital recommendations, camp timings, or special rare phenotype queries.</p>
+    <a class="cta" href="tel:+918000012345" style="text-decoration:none" id="btnCallDonCoord">📞 Talk to Donor Coordinator</a>
+  </div>
+</section>
+
+<!-- =======================================================================
+     DONOR FLOW - SCREEN D2: ELIGIBILITY CHECKER
+     ======================================================================= -->
+<section id="s-delig">
+  <div class="bar">
+    <button class="back" data-go="d-home">← <span id="backToDonHome1">Back to Donor Home</span></button>
+    <span class="pill" id="eligStepPill">Donor Eligibility Assessment</span>
+  </div>
+
+  <h2 style="font-size:26px;color:var(--mar);margin:8px 0" id="eligHeading">Can you donate blood today?</h2>
+  <p style="color:var(--mut);margin-bottom:14px" id="eligSubheading">Answer these quick questions based on Indian National Blood Transfusion Council guidelines.</p>
+
+  <div class="note g" style="margin-bottom:16px" id="eligDisclaimerNote">
+    ⓘ <b>Note:</b> These are plain-language screening guidelines (*to be confirmed with Blood Warriors &amp; on-site blood bank physician).
+  </div>
+
+  <!-- Questionnaire items -->
+  <div id="eligQuestionList"></div>
+
+  <!-- Live Eligibility Result Card -->
+  <div class="card" id="eligResultCard" style="border-width:2px;margin-top:20px">
+    <div style="display:flex;align-items:center;gap:12px">
+      <span id="eligResultIcon" style="font-size:32px">🤔</span>
+      <div>
+        <h3 id="eligResultTitle" style="font-size:20px">Answer questions above</h3>
+        <p id="eligResultSub" style="margin:4px 0;font-size:14px;color:var(--mut)">Select Yes or No for each condition to verify eligibility.</p>
+      </div>
+    </div>
+    <div id="eligReasonsList" style="margin-top:12px;font-size:14px"></div>
+  </div>
+
+  <div class="split" style="margin-top:16px">
+    <button class="cta" data-go="d-calc" id="btnGoToCalc">Check Next Eligible Date →</button>
+    <button class="cta s" data-go="d-req" id="btnGoToReqs">Find Urgent Requests →</button>
+  </div>
+</section>
+
+<!-- =======================================================================
+     DONOR FLOW - SCREEN D3: NEXT DONATION DATE CALCULATOR
+     ======================================================================= -->
+<section id="s-dcalc">
+  <div class="bar">
+    <button class="back" data-go="d-home">← <span id="backToDonHome2">Back to Donor Home</span></button>
+    <span class="pill" id="calcStepPill">Next Donation Calculator</span>
+  </div>
+
+  <h2 style="font-size:26px;color:var(--mar);margin:8px 0" id="calcHeading">When can you donate again?</h2>
+  <p style="color:var(--mut);margin-bottom:16px" id="calcSubheading">In India, the mandatory safe recovery interval between whole blood donations is 90 days for men and 120 days for women.</p>
+
+  <div class="card">
+    <label for="lastDonDate" style="display:block;font-weight:700;margin-bottom:8px" id="lblLastDate">When did you last donate blood?</label>
+    <input type="date" id="lastDonDate" style="width:100%;padding:12px;border:2px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font-size:16px" aria-label="Last donation date">
+
+    <label style="display:block;font-weight:700;margin:16px 0 8px" id="lblGender">Gender (Determines medical recovery interval)</label>
+    <div class="split">
+      <button class="chip" id="btnGenderMale" data-gender="male" style="justify-content:center;font-weight:700;border:2px solid var(--mar);background:var(--pink)">Male (90 days interval)</button>
+      <button class="chip" id="btnGenderFemale" data-gender="female" style="justify-content:center;font-weight:700">Female (120 days interval)</button>
+    </div>
+  </div>
+
+  <!-- Calculated result card -->
+  <div class="card sum" id="calcResultCard">
+    <b class="h" style="color:var(--mar);font-size:12px" id="calcResTag">CALCULATED ELIGIBILITY STATUS</b>
+    <h3 style="font-size:22px;margin:8px 0" id="calcResDate">Select your last donation date</h3>
+    <p style="color:var(--ink);margin:6px 0" id="calcResDesc">Your body requires this interval to replenish red blood cells and maintain optimal iron ferritin levels.</p>
+
+    <!-- Calendar & Reminder Buttons for Donors -->
+    <div class="date-actions-bar" style="margin-top:14px">
+      <button class="btn-action" id="btnCalDonor" aria-label="Add eligible date to calendar">
+        📅 <span id="btnCalDonorText">Add to calendar (.ics)</span>
+      </button>
+      <button class="btn-action" id="btnRemindDonor" aria-label="Set reminder for next donation">
+        🔔 <span id="btnRemindDonorText">Remind me when eligible</span>
+      </button>
+    </div>
+  </div>
+
+  <button class="cta" data-go="d-req" id="btnViewMatchingReqs">View Active Blood Requests →</button>
+</section>
+
+<!-- =======================================================================
+     DONOR FLOW - SCREEN D4: MOCK MATCHING REQUESTS
+     (No patient identities; only city, blood group, urgency)
+     ======================================================================= -->
+<section id="s-dreq">
+  <div class="bar">
+    <button class="back" data-go="d-home">← <span id="backToDonHome3">Back to Donor Home</span></button>
+    <span class="pill cri" id="reqStepPill">Urgent Needs Across Units</span>
+  </div>
+
+  <h2 style="font-size:26px;color:var(--mar);margin:8px 0" id="reqsHeading">Active Thalassemia Blood Requests</h2>
+  <p style="color:var(--mut);margin-bottom:14px" id="reqsSubheading">Verified requests from regional transfusion units. To protect privacy, all patient identities are strictly anonymous.</p>
+
+  <!-- Filter chips -->
+  <div style="margin-bottom:6px">
+    <small style="font-weight:700;color:var(--mut)" id="filterGroupLabel">FILTER BY BLOOD GROUP:</small>
+    <div class="filter-row" id="bloodFilters">
+      <button class="filter-chip active" data-bgroup="all">All Groups</button>
+    </div>
+  </div>
+
+  <div style="margin-bottom:12px">
+    <small style="font-weight:700;color:var(--mut)" id="filterCityLabel">FILTER BY REGION:</small>
+    <div class="filter-row" id="cityFilters">
+      <button class="filter-chip active" data-city="all">All States</button>
+    </div>
+  </div>
+
+  <div id="requestsList"></div>
+
+  <div class="note g" style="margin-top:18px" id="reqsProtocolNote">
+    🛡 <b>Clinical Standard:</b> All thalassemia transfusions use leukodepleted, Nucleic Acid Tested (NAT) blood components to prevent iron overload and transfusion reactions.
+  </div>
+</section>
+
+<!-- =======================================================================
+     DONOR FLOW - SCREEN D5: WHAT TO EXPECT (GUIDE)
+     ======================================================================= -->
+<section id="s-dguide">
+  <div class="bar">
+    <button class="back" data-go="d-home">← <span id="backToDonHome4">Back to Donor Home</span></button>
+    <span class="pill" id="guideStepPill">Donor Preparation Guide</span>
+  </div>
+
+  <h2 style="font-size:26px;color:var(--mar);margin:8px 0" id="guideHeading">What to Expect During Blood Donation</h2>
+  <p style="color:var(--mut);margin-bottom:16px" id="guideSubheading">A simple, reassuring guide for both first-time and regular voluntary blood donors.</p>
+
+  <div class="tabs" role="tablist">
+    <button class="tab active" data-tab="before" id="tabBefore">1. Before</button>
+    <button class="tab" data-tab="during" id="tabDuring">2. During</button>
+    <button class="tab" data-tab="after" id="tabAfter">3. After</button>
+  </div>
+
+  <!-- Tab Content: Before -->
+  <div class="card tab-pane" id="pane-before">
+    <h3 style="color:var(--mar);font-size:18px;margin-bottom:8px" id="guideBeforeTitle">Preparing for Donation</h3>
+    <ul style="padding-left:20px;line-height:1.7;color:var(--ink)" id="guideBeforeList">
+      <li><b>Hydrate well:</b> Drink at least 500 ml (2-3 glasses) of water or fruit juice 1-2 hours before donation.</li>
+      <li><b>Healthy meal:</b> Eat a wholesome, iron-rich meal 2 to 3 hours prior. Avoid fatty foods right before donating.</li>
+      <li><b>Rest:</b> Ensure you get 7-8 hours of sleep the night before.</li>
+      <li><b>Avoid:</b> Do not consume alcohol for at least 24 hours prior, and avoid smoking for 2 hours before donation.</li>
+      <li><b>Carry ID:</b> Bring a government photo ID (Aadhaar, Driving License, or Voter ID).</li>
+    </ul>
+  </div>
+
+  <!-- Tab Content: During -->
+  <div class="card tab-pane hide" id="pane-during">
+    <h3 style="color:var(--teal);font-size:18px;margin-bottom:8px" id="guideDuringTitle">At the Donation Center</h3>
+    <ul style="padding-left:20px;line-height:1.7;color:var(--ink)" id="guideDuringList">
+      <li><b>Brief Health Check:</b> A medical officer checks your weight, pulse, blood pressure, and hemoglobin with a painless finger prick.</li>
+      <li><b>Sterile Single-Use Kit:</b> All needles and collection bags are brand new, individually sealed, and 100% sterile. There is zero risk of infection.</li>
+      <li><b>Quick &amp; Painless:</b> The actual blood collection takes only <b>8 to 10 minutes</b> in a comfortable reclined donor chair.</li>
+      <li><b>Staff Care:</b> Trained phlebotomists monitor you constantly throughout.</li>
+    </ul>
+  </div>
+
+  <!-- Tab Content: After -->
+  <div class="card tab-pane hide" id="pane-after">
+    <h3 style="color:var(--cri);font-size:18px;margin-bottom:8px" id="guideAfterTitle">After Donating</h3>
+    <ul style="padding-left:20px;line-height:1.7;color:var(--ink)" id="guideAfterList">
+      <li><b>Rest for 10-15 mins:</b> Relax in the refreshment area and enjoy the fruit juice and snacks provided.</li>
+      <li><b>Fluid Replenishment:</b> Your body naturally replaces blood volume within 24 to 48 hours. Keep drinking fluids.</li>
+      <li><b>Activity:</b> Avoid heavy weight lifting, strenuous gym workouts, or running for the rest of the day.</li>
+      <li><b>Keep Bandage Dry:</b> Keep the adhesive bandage on the arm for 4-5 hours.</li>
+    </ul>
+  </div>
+
+  <!-- Source badge -->
+  <div class="card" style="background:var(--blue)">
+    <div style="display:flex;align-items:center;gap:10px">
+      <span style="font-size:24px">🏛</span>
+      <div>
+        <b id="guideSourceTitle">National Blood Transfusion Council (NBTC) Clinical Guidelines</b><br>
+        <small style="color:var(--mut)" id="guideSourceSub">Standardized donor safety &amp; blood banking protocol verified by Blood Warriors India</small>
+      </div>
+    </div>
+  </div>
+
+  <a class="cta" href="tel:+918000012345" style="text-decoration:none" id="btnGuideTalkCoord">📞 Talk to Donor Support Volunteer</a>
+</section>
+
+</main>
+
+<!-- =======================================================================
+     BOTTOM NAVIGATION BAR
+     Separate navigation for Patient Companion vs Blood Donor
+     ======================================================================= -->
+<nav id="nav" class="hide">
+  <div class="in">
+    <!-- Patient Row (4 tabs) -->
+    <div class="row" id="patientNavRow">
+      <button data-go="2" id="navAsk"><span>🏠</span><b id="navAskText">Ask</b></button>
+      <button data-go="3" id="navExplain"><span>📋</span><b id="navExplainText">Explain</b></button>
+      <button data-go="4" id="navSources"><span>✔</span><b id="navSourcesText">Sources</b></button>
+      <button data-go="5" id="navCare"><span>🤝</span><b id="navCareText">Care</b></button>
+    </div>
+    <!-- Donor Row (5 tabs) -->
+    <div class="row hide" id="donorNavRow">
+      <button data-go="d-home" id="navDonHome"><span>🩸</span><b id="navDonHomeText">Home</b></button>
+      <button data-go="d-elig" id="navDonElig"><span>📋</span><b id="navDonEligText">Eligibility</b></button>
+      <button data-go="d-calc" id="navDonCalc"><span>📅</span><b id="navDonCalcText">Next Date</b></button>
+      <button data-go="d-req" id="navDonReq"><span>🚨</span><b id="navDonReqText">Requests</b></button>
+      <button data-go="d-guide" id="navDonGuide"><span>📖</span><b id="navDonGuideText">Guide</b></button>
+    </div>
+    <p id="footerNotice">A nonprofit initiative by Blood Warriors India • Verified source information</p>
+  </div>
+</nav>
+
+<!-- =======================================================================
+     ACCESSIBILITY MODAL
+     ======================================================================= -->
+<div class="modal-overlay hide" id="a11yModal" role="dialog" aria-modal="true" aria-labelledby="a11yModalTitle">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <h3 id="a11yModalTitle" style="font-size:20px;color:var(--mar)">Accessibility &amp; Display</h3>
+      <button class="chip" id="btnCloseA11y" style="padding:4px 10px;font-size:18px" aria-label="Close accessibility modal">✕</button>
+    </div>
+
+    <!-- Large text toggle -->
+    <div class="pt">
+      <div>
+        <b id="lblA11yLarge">Large Text Mode</b>
+        <small style="color:var(--mut)" id="lblA11yLargeDesc">Increases body font size for easier reading</small>
+      </div>
+      <button class="chip" id="toggleLargeText" style="margin-left:auto">A+ Normal</button>
+    </div>
+
+    <!-- High contrast toggle -->
+    <div class="pt">
+      <div>
+        <b id="lblA11yContrast">High Contrast</b>
+        <small style="color:var(--mut)" id="lblA11yContrastDesc">Crisp high-contrast outlines &amp; solid dark backgrounds</small>
+      </div>
+      <button class="chip" id="toggleContrast" style="margin-left:auto">Off</button>
+    </div>
+
+    <!-- Dark/Light theme toggle -->
+    <div class="pt">
+      <div>
+        <b id="lblA11yTheme">Color Theme</b>
+        <small style="color:var(--mut)" id="lblA11yThemeDesc">Switch between light and dark modes</small>
+      </div>
+      <button class="chip" id="toggleTheme" style="margin-left:auto">🌙 Dark</button>
+    </div>
+
+    <!-- Role Switch -->
+    <div class="pt" style="border:0">
+      <div>
+        <b id="lblA11yRole">Current Role</b>
+        <small style="color:var(--mut)" id="lblA11yRoleDesc">Switch between Patient/Caregiver and Donor flows</small>
+      </div>
+      <button class="chip" id="btnQuickSwitchRole" style="margin-left:auto;background:var(--pink);color:var(--mar)">Switch Role</button>
+    </div>
+
+    <button class="cta" id="btnDoneA11y" style="margin-top:16px">Done</button>
+  </div>
+</div>
+
+<!-- =======================================================================
+     MOCK SCAN / OCR MODAL
+     ======================================================================= -->
+<div class="modal-overlay hide" id="scanModal" role="dialog" aria-modal="true" aria-labelledby="scanModalTitle">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <b class="h" id="scanModalTitle" style="font-size:18px;color:var(--mar)">OCR Notice Scanner</b>
+      <button class="chip" id="btnCloseScanModal" style="padding:4px 10px;font-size:18px" aria-label="Cancel scan">✕</button>
+    </div>
+
+    <div class="scanner-box">
+      <div class="scanner-line"></div>
+      <div style="text-align:center;padding:16px">
+        <span style="font-size:42px">📄</span>
+        <div style="font-weight:700;color:var(--mar);margin-top:6px" id="scanStatusTitle">Extracting notice text…</div>
+        <small style="color:var(--mut)" id="scanStatusSub">Analyzing printed circular in English, Hindi &amp; Telugu</small>
+      </div>
+    </div>
+
+    <div class="note g" id="scanProgressNote">
+      ⏳ <b>Mock OCR Step:</b> Processing image using simulated Optical Character Recognition.
+    </div>
+  </div>
+</div>
+
+<!-- Toast element -->
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+</div> <!-- .app -->
+
+<!-- =======================================================================
+     CLIENT SCRIPT & MOCKED DATA
+     ======================================================================= -->
+<script>
+/* =========================================================================
+   MOCKED DATA & STATIC SPECIFICATIONS
+   (Everything that would require a server/backend is clearly marked here)
+   ========================================================================= */
+var MOCKED_DATA = {
+  // Mock volunteer contact helpline
+  volunteerPhone: "tel:+918000012345",
+  volunteerDisplayPhone: "+91 80000 12345 (Toll-free)",
+
+  // Mock Symptom & Medication trigger keywords for "I'm not sure" safety state
+  symptomKeywords: [
+    "pain", "fever", "dose", "dosage", "medicine", "medication", "tablet", "pill",
+    "kelfer", "desirox", "deferasirox", "asunra", "deferiprone", "desferal", "hydroxyurea",
+    "vomit", "vomiting", "headache", "chest pain", "injection", "side effect", "rash",
+    "chills", "dizziness", "swelling", "stop taking",
+    // Hindi keywords
+    "दवा", "खुराक", "गोली", "दर्द", "बुखार", "उल्टी", "चक्कर", "इंजेक्शन", "साइड इफेक्ट",
+    // Telugu keywords
+    "మందు", "మోతాదు", "బిళ్ళ", "నొప్పి", "జ్వరం", "వాంతులు", "కడుపునొప్పి", "ఇంజెక్షన్"
+  ],
+
+  // Mock Sample notices for Trilingual OCR and Load Sample button
+  sampleNotices: {
+    en: "Notice for Thalassemia Day Care Unit: Due to NAT-tested packed red blood cell (PRBC) batch clearance scheduled for Thursday morning, scheduled regular transfusions requiring leukodepleted O-positive units must submit pre-transfusion cross-match blood samples by Wednesday 2:00 PM along with current Serum Ferritin records. Patients with pre-transfusion Hb above 9.5 g/dL will be deferred by 48 hours.",
+    hi: "थैलेसीमिया डे केयर यूनिट के लिए सूचना: गुरुवार सुबह निर्धारित NAT-परीक्षित पैक्ड रेड ब्लड सेल (PRBC) बैच निकासी के कारण, ल्यूकोडेप्लेटेड ओ-पॉजिटिव यूनिट की आवश्यकता वाले नियमित ट्रांसफ्यूजन के लिए बुधवार दोपहर 2:00 बजे तक वर्तमान सीरम फेरिटिन रिकॉर्ड के साथ प्री-ट्रांसफ्यूजन क्रॉस-मैच रक्त के नमूने जमा करना अनिवार्य है। 9.5 g/dL से अधिक प्री-ट्रांसफ्यूजन एचबी (Hb) वाले मरीजों को 48 घंटे के लिए स्थगित किया जाएगा।",
+    te: "థలసేమియా డే కేర్ యూనిట్ కోసం నోటీసు: గురువారం ఉదయం షెడ్యూల్ చేయబడిన NAT-పరీక్షించిన PRBC బ్యాచ్ క్లియరెన్స్ కారణంగా, ల్యూకోడిప్లీటెడ్ O-పాజిటివ్ యూనిట్లు అవసరమైన సాధారణ రక్తమార్పిడుల కొరకు ప్రస్తుత సీరం ఫెర్రిటిన్ రికార్డులతో పాటు బుధవారం మధ్యాహ్నం 2:00 గంటలలోపు ప్రీ-ట్రాన్స్‌ఫ్యూజన్ క్రాస్-మ్యాచ్ రక్త నమూనాలను సమర్పించాలి. ట్రాన్స్‌ఫ్యూజన్‌కు ముందు Hb 9.5 g/dL కంటే ఎక్కువగా ఉన్న రోగులకు 48 గంటలు వాయిదా వేయబడుతుంది."
+  },
+
+  // Mock Quick Question chips
+  quickQuestions: {
+    en: [
+      "Why submit cross-match samples early?",
+      "What if pre-transfusion Hb is above 9.5?",
+      "What is NAT-tested leukodepleted blood?"
+    ],
+    hi: [
+      "क्रॉस-मैच का नमूना जल्दी क्यों देना चाहिए?",
+      "यदि ट्रांसफ्यूजन से पहले एचबी 9.5 से अधिक हो तो क्या होगा?",
+      "NAT-परीक्षित ल्यूकोडेप्लेटेड रक्त क्या होता है?"
+    ],
+    te: [
+      "క్రాస్-మ్యాచ్ నమూనాలను ఎందుకు ముందుగా సమర్పించాలి?",
+      "రక్తమార్పిడికి ముందు Hb 9.5 కంటే ఎక్కువ ఉంటే ఏమి చేయాలి?",
+      "NAT-పరీక్షించిన ల్యూకోడిప్లీటెడ్ రక్తం అంటే ఏమిటి?"
+    ]
+  },
+
+  // Mock Donor Eligibility Criteria (*placeholder rules to be confirmed with Blood Warriors)
+  eligibilityQuestions: [
+    {
+      id: "age",
+      en: { q: "Are you between 18 and 65 years old?", desc: "Standard voluntary blood donation age range." },
+      hi: { q: "क्या आपकी आयु 18 से 65 वर्ष के बीच है?", desc: "स्वैच्छिक रक्तदान के लिए मानक आयु सीमा।" },
+      te: { q: "మీ వయస్సు 18 నుండి 65 సంవత్సరాల మధ్య ఉందా?", desc: "రక్తదానం చేయడానికి ప్రామాణిక వయోపరిమితి." }
+    },
+    {
+      id: "weight",
+      en: { q: "Do you weigh 45 kg or more?", desc: "Minimum body weight required for safe 350ml whole blood donation." },
+      hi: { q: "क्या आपका वजन 45 किलोग्राम या उससे अधिक है?", desc: "सुरक्षित रक्तदान के लिए न्यूनतम शरीर का वजन।" },
+      te: { q: "మీ బరువు 45 కిలోలు లేదా అంతకంటే ఎక్కువ ఉందా?", desc: "సురక్షితమైన రక్తదానం కోసం అవసరమైన కనీస బరువు." }
+    },
+    {
+      id: "hb",
+      en: { q: "Is your hemoglobin at or above 12.5 g/dL?", desc: "Tested on-site with a quick painless finger prick." },
+      hi: { q: "क्या आपका हीमोग्लोबिन 12.5 g/dL या उससे अधिक है?", desc: "रक्तदान केंद्र पर त्वरित उंगली परीक्षण द्वारा जांचा जाता है।" },
+      te: { q: "మీ హిమోగ్లోబిన్ 12.5 g/dL లేదా అంతకంటే ఎక్కువ ఉందా?", desc: "రక్తదాన కేంద్రంలో వేలి పరీక్ష ద్వారా తనిఖీ చేస్తారు." }
+    },
+    {
+      id: "health",
+      en: { q: "Are you feeling completely well today?", desc: "Free of active fever, cough, flu or antibiotics." },
+      hi: { q: "क्या आप आज पूरी तरह स्वस्थ महसूस कर रहे हैं?", desc: "सक्रिय बुखार, खांसी, फ्लू या एंटीबायोटिक्स से मुक्त।" },
+      te: { q: "మీరు ఈరోజు సంపూర్ణ ఆరోగ్యంగా ఉన్నారా?", desc: "జ్వరం, దగ్గు లేదా మందులు వాడుతుండకూడదు." }
+    },
+    {
+      id: "interval",
+      en: { q: "Has it been >= 90 days (men) or >= 120 days (women) since last donation?", desc: "Essential interval to rebuild red cells." },
+      hi: { q: "क्या पिछले रक्तदान को 90 दिन (पुरुष) या 120 दिन (महिला) हो चुके हैं?", desc: "लाल रक्त कोशिकाओं को दोबारा बनाने के लिए आवश्यक अंतराल।" },
+      te: { q: "గత రక్తదానం జరిగి కనీసం 90 రోజులు (పురుషులు) లేదా 120 రోజులు (మహిళలు) దాటిందా?", desc: "రక్తకణాలు తిరిగి ఏర్పడటానికి అవసరమైన సమయం." }
+    },
+    {
+      id: "tattoo",
+      en: { q: "Have you had a tattoo or body piercing in the last 6 months?", desc: "Temporary 6-month deferral required for viral safety." },
+      hi: { q: "क्या आपने पिछले 6 महीनों में कोई टैटू या पियर्सिंग करवाई है?", desc: "सुरक्षा कारणों से 6 महीने का अस्थायी अंतराल आवश्यक है।" },
+      te: { q: "మీరు గత 6 నెలల్లో టాటూ లేదా పియర్సింగ్ చేయించుకున్నారా?", desc: "భద్రతా కారణాల దృష్ట్యా 6 నెలల తాత్కాలిక విరామం అవసరం." }
+    }
+  ]
+};
+
+/* =========================================================================
+   FULL TRILINGUAL TRANSLATION OBJECT (UI COPY)
+   ========================================================================= */
+var I18N = {
+  en: {
+    langName: "English",
+    hdTitle: "Explain & Act",
+    brandTag: "BLOOD WARRIORS INDIA",
+    brandSub: "Thalassemia Care & Support Companion",
+    step1Pill: "Step 1 of 5",
+    welcomeTitle: "Welcome to Explain & Act",
+    welcomeDesc: "Understand your hospital notices in simple terms, verify official sources, and take timely care steps.",
+    chooseLangTitle: "Choose your language",
+    langCount: "3 available",
+    langNote: "🛡 Private, anonymous & secure • Available in English, हिन्दी, and తెలుగు",
+    btnContinueFromLang: "Continue to Select Role →",
+
+    // Role Picker
+    roleStepPill: "Choose Your Companion Mode",
+    backToLang: "Back to Language",
+    roleTitle: "Who are you using this for?",
+    roleSubtitle: "Select your role so we can personalize tools, guides, and volunteer handoffs.",
+    rolePatTitle: "I'm a Patient or Caregiver",
+    rolePatDesc: "Understand hospital transfusion circulars, lab tests, ferritin schedules, and day-care instructions in simple words.",
+    roleDonTitle: "I'm a Blood Donor",
+    roleDonDesc: "Check donation eligibility, calculate your next eligible donation date, view urgent transfusion requests, and prepare safely.",
+    btnConfirmRole: "Proceed with Selected Role →",
+    roleSafetyNote: "🔒 No personal identity or patient health records are ever shared on the donor side.",
+
+    // Screen 2
+    backToRole: "Back to Role Selection",
+    s2StepPill: "Step 2 of 5: Enter Information",
+    s2Badge: "Caregiver & Patient Companion",
+    s2Title: "Enter Information to Explain",
+    s2Desc: "Paste your hospital notice, lab message, upload a printed document, or write your question below.",
+    lblLang: "Language:",
+    btnSampleText: "Load sample notice",
+    btnScanText: "Scan or upload notice",
+    btnMicText: "Voice input (Mic)",
+    btnClearText: "Clear",
+    noticeBoxHeading: "NOTICE OR CLINICAL MESSAGE",
+    lblPrivate: "🔒 Private & Anonymous",
+    chooseActionHeading: "Choose what to do:",
+    modeExplainTitle: "Explain this",
+    modeExplainDesc: "Simplified summary & step checklist",
+    modeAskTitle: "Ask a question",
+    modeAskDesc: "Query deadlines, Hb, diet, or day-care rules",
+    safeGuidanceNote: "Safe Guidance: Built with validated protocols from Blood Warriors India transfusion advisory.",
+    goExplain: "Explain This Information →",
+    goAsk: "Ask This Question →",
+    quickQuestionsHeading: "Quick questions you can tap",
+
+    // "I'm not sure"
+    notSureBack: "Back to Edit Question",
+    notSureHeroTitle: "I'm not sure: Clinical Question Detected",
+    notSureHeroDesc: "Your question appears to ask about medication dosages, active symptoms, or medical decisions.",
+    notSureWhyTitle: "Why we cannot answer this automatically",
+    notSureWhyText: "Explain & Act is designed to clarify administrative hospital circulars, transfusion booking schedules, and lab test instructions. For personal medicines (like Kelfer, Desirox, Asunra, Hydroxyurea) or acute symptoms (fever, bone pain, vomiting), automated rules cannot safely advise you.",
+    notSureActionsTitle: "What you can do right now:",
+    notSureCallBtn: "Call Blood Warriors Volunteer Doctor / Peer Navigator",
+    notSureChatBtn: "Connect via WhatsApp Helpline",
+    notSureRephraseBtn: "Rephrase as a hospital notice query",
+
+    // Screen 3
+    s3Back: "Back to Enter Information",
+    s3StepPill: "Step 3 of 5: Explanation & Next Steps",
+    urgentBannerTitle: "URGENT ACTION NEEDED (Within 24 Hours)",
+    urgentBannerText: "Cross-match sample deadline is Wednesday at 2:00 PM (Tomorrow). Lab needs 18 hours for NAT cross-match testing; missing this delays Thursday's transfusion.",
+    s3ParsedBadge: "✓ Parsed & Simplified",
+    btnListenText: "Listen",
+    s3Heading: "Here's what it means",
+    s3Subheading: "Carefully translated from your clinical notification into plain, actionable language.",
+    sumLabel: "WHAT IT MEANS",
+    sumTitle: "Plain language summary",
+    importantPointsTitle: "ⓘ Important points",
+    pt1Label: "SAMPLE DEADLINE",
+    btnCalText: "Add to calendar (.ics)",
+    btnRemindText: "Remind me",
+    pt2Label: "BLOOD TYPE REQUIRED",
+    pt3Label: "REQUIRED DOCUMENT",
+    pt4Label: "HEMOGLOBIN RULE",
+    patientNoticeCardTitle: "⚠ Notice for patients",
+    actionNeededPill: "ACTION NEEDED",
+    patientNoticeCardText: "If your transfusion is scheduled for Thursday, do not wait until Thursday morning. You must submit your cross-match vial on Wednesday afternoon.",
+    nextStepsHeading: "What you need to do next",
+    officialCitationTag: "OFFICIAL SOURCE CITATION",
+    officialProtocolTitle: "Blood Warriors Day Care Protocol",
+    officialCircularRef: "Circular Ref #BW-THAL-2025-01 • Verified Jan 2025",
+    btnViewSource: "View Original Source & Highlight →",
+    fbPromptTitle: "Was this explanation clear?",
+    btnFbYes: "✓ Yes, I understood",
+    btnFbNo: "? I still have questions",
+    linkToStep5: "Continue to Feedback & Volunteer Help →",
+    volHelpTitle: "♡ Need more help?",
+    volAvailPill: "Volunteer available within 15 mins",
+    volNavTitle: "Volunteer Peer Navigator",
+    volNavDesc: "Trained caregivers & advocates who understand your transfusion journey",
+    btnTalkVol: "🎧 Talk to a Blood Warriors Volunteer",
+
+    // Screen 4
+    backToExpl: "Back to Explanation",
+    s4StepPill: "Step 4 of 5: Original Source",
+    verifiedRegistryTag: "✔ VERIFIED CLINICAL REGISTRY",
+    s4Title: "Original information",
+    s4Subtitle: "Review the unedited medical release issued directly by the regional transfusion committee.",
+    originatingSourceLabel: "Originating Source",
+    originatingSourceTitle: "Regional Thalassemia Transfusion Center & Blood Warriors Clinical Advisory",
+    originatingDate: "Updated: January 14, 2025",
+    verifiedDocPill: "✓ Verified Official Document",
+    hospitalTextHeading: "Hospital original text — exactly as published",
+    hospitalTextDesc: "This is unedited hospital information for verification with your doctor or volunteer. It has no AI simplification so you can inspect the exact medical record with full clinical integrity.",
+    archivalRecordId: "🗄 ARCHIVAL RECORD ID: 2025-04",
+    verbatimPill: "VERBATIM COPY",
+    cryptoValidationText: "🛡 Cryptographic Signature Validated",
+    copyBtnText: "Copy text",
+    readTogetherHeading: "Need someone to read this with you?",
+    readTogetherDesc: "Medical terms can be complicated. A verified health buddy can read it aloud for you right now.",
+    btnCallReadTogether: "📞 Call volunteer to read together",
+    btnContinueFeedback: "Continue to Feedback & Volunteer Help →",
+    btnBackExplanation: "← Back to Explanation",
+
+    // Screen 5
+    backToSource: "Back to Original Source",
+    s5StepPill: "Step 5 of 5: Feedback & Support",
+    s5HeroTitle: "Was this helpful?",
+    s5HeroDesc: "Did you understand what the information meant? Let us know so we can improve clarity or connect you with human volunteer help.",
+    s5FeedbackQuestion: "Did you understand what the information meant?",
+    fbYesTitle: "Yes, I understood",
+    fbYesDesc: "Everything is clear and actionable",
+    fbNoTitle: "I still have questions",
+    fbNoDesc: "I need further guidance from a human coordinator",
+    fbVolunteerPrompt: "You can ask another question or get help directly from a Blood Warriors volunteer.",
+    btnCallVolunteerCare: "📞 Talk to a volunteer",
+    btnAskAnother: "✎ Ask another question",
+    communityTag: "COMMUNITY CARE NETWORK",
+    peerSupportHeading: "Blood Warriors Peer Support",
+    peerSupportDesc: "Our volunteers are trained community members, advocates, and caregivers who can help explain notices and coordinate with transfusion day care units. Available 9 AM - 8 PM IST.",
+    activeTodayPill: "● Active Today • Toll-free • Hindi, Telugu, English",
+    medicalDisclaimer: "ⓘ Important Safety Disclaimer: The system explains available notice information but does not replace medical or human doctor support. Always confirm your clinical transfusion schedules and medications directly with your treating hematologist.",
+    btnRestartText: "Start a New Explanation",
+    servingStat: "Serving 4,200+ Thalassemia warriors across India",
+
+    // Bottom Nav
+    navAskText: "Ask",
+    navExplainText: "Explain",
+    navSourcesText: "Sources",
+    navCareText: "Care",
+    navDonHomeText: "Home",
+    navDonEligText: "Eligibility",
+    navDonCalcText: "Next Date",
+    navDonReqText: "Requests",
+    navDonGuideText: "Guide",
+    footerNotice: "A nonprofit initiative by Blood Warriors India • Verified source information"
+  },
+
+  hi: {
+    langName: "हिन्दी",
+    hdTitle: "Explain & Act",
+    brandTag: "ब्लड वॉरियर्स इंडिया",
+    brandSub: "थैलेसीमिया देखभाल एवं सहायता साथी",
+    step1Pill: "चरण 1 / 5",
+    welcomeTitle: "Explain & Act में आपका स्वागत है",
+    welcomeDesc: "अपनी अस्पताल सूचनाओं को सरल भाषा में समझें, आधिकारिक स्रोतों की पुष्टि करें और समय पर सही कदम उठाएं।",
+    chooseLangTitle: "अपनी भाषा चुनें",
+    langCount: "3 उपलब्ध",
+    langNote: "🛡 सुरक्षित, गोपनीय और प्रमाणित • हिन्दी, अंग्रेजी और तेलुगु में उपलब्ध",
+    btnContinueFromLang: "भूमिका चुनने के लिए आगे बढ़ें →",
+
+    // Role Picker
+    roleStepPill: "अपनी उपयोगिता चुनें",
+    backToLang: "भाषा चयन पर वापस जाएं",
+    roleTitle: "आप इस ऐप का उपयोग किस रूप में कर रहे हैं?",
+    roleSubtitle: "अपनी भूमिका चुनें ताकि हम आपके लिए सही मार्गदर्शन और स्वयंसेवक सहायता प्रदान कर सकें।",
+    rolePatTitle: "मैं एक मरीज या देखभालकर्ता (केयरगिवर) हूँ",
+    rolePatDesc: "अस्पताल के रक्त ट्रांसफ्यूजन नोटिस, लैब टेस्ट, फेरिटिन नियम और डे-केयर निर्देशों को सरल भाषा में समझें।",
+    roleDonTitle: "मैं एक रक्तदाता (डोनर) हूँ",
+    roleDonDesc: "रक्तदान पात्रता जांचें, अगली रक्तदान तिथि जानें, तत्काल रक्त आवश्यकताएं देखें और सुरक्षित तैयारी करें।",
+    btnConfirmRole: "चयनित भूमिका के साथ आगे बढ़ें →",
+    roleSafetyNote: "🔒 डोनर पक्ष में किसी भी मरीज की पहचान या स्वास्थ्य रिकॉर्ड साझा नहीं किया जाता है।",
+
+    // Screen 2
+    backToRole: "भूमिका चयन पर वापस",
+    s2StepPill: "चरण 2 / 5: जानकारी दर्ज करें",
+    s2Badge: "मरीज और केयरगिवर साथी",
+    s2Title: "समझने के लिए जानकारी दर्ज करें",
+    s2Desc: "अपना अस्पताल नोटिस पेस्ट करें, लैब पर्ची की फोटो अपलोड करें या अपना प्रश्न लिखें।",
+    lblLang: "भाषा:",
+    btnSampleText: "नमूना नोटिस लोड करें",
+    btnScanText: "नोटिस स्कैन या अपलोड करें",
+    btnMicText: "आवाज से बोलें (माइक)",
+    btnClearText: "साफ़ करें",
+    noticeBoxHeading: "नोटिस या डॉक्टर का संदेश",
+    lblPrivate: "🔒 निजी एवं गोपनीय",
+    chooseActionHeading: "चुनें कि आप क्या करना चाहते हैं:",
+    modeExplainTitle: "इसे समझाएं",
+    modeExplainDesc: "सरल सारांश और आवश्यक कदम",
+    modeAskTitle: "प्रश्न पूछें",
+    modeAskDesc: "तारीख, हीमोग्लोबिन, आहार या नियमों के बारे में पूछें",
+    safeGuidanceNote: "सुरक्षित मार्गदर्शन: ब्लड वॉरियर्स इंडिया के चिकित्सकीय दिशा-निर्देशों पर आधारित।",
+    goExplain: "इस जानकारी को समझाएं →",
+    goAsk: "यह प्रश्न पूछें →",
+    quickQuestionsHeading: "त्वरित प्रश्न (टैप करें)",
+
+    // "I'm not sure"
+    notSureBack: "प्रश्न संपादित करने वापस जाएं",
+    notSureHeroTitle: "हम निश्चित नहीं हैं: चिकित्सीय प्रश्न पाया गया",
+    notSureHeroDesc: "आपका प्रश्न दवाओं की खुराक, सक्रिय लक्षणों या व्यक्तिगत चिकित्सा निर्णयों से संबंधित प्रतीत होता है।",
+    notSureWhyTitle: "हम इसका स्वचालित उत्तर क्यों नहीं दे सकते",
+    notSureWhyText: "Explain & Act को अस्पताल के प्रशासनिक सर्कुलर, ट्रांसफ्यूजन समय और लैब जांच निर्देशों को समझाने के लिए बनाया गया है। व्यक्तिगत दवाओं (जैसे केलफर, डेसिरॉक्स, असुनरा) या लक्षणों (बुखार, दर्द, उल्टी) के लिए एआई या नियम सुरक्षित सलाह नहीं दे सकते।",
+    notSureActionsTitle: "आप अभी क्या कर सकते हैं:",
+    notSureCallBtn: "ब्लड वॉरियर्स स्वयंसेवक डॉक्टर से बात करें",
+    notSureChatBtn: "व्हाट्सएप हेल्पलाइन पर संपर्क करें",
+    notSureRephraseBtn: "अस्पताल नोटिस के रूप में पुनः लिखें",
+
+    // Screen 3
+    s3Back: "जानकारी दर्ज करने वापस",
+    s3StepPill: "चरण 3 / 5: व्याख्या एवं कदम",
+    urgentBannerTitle: "तत्काल कार्रवाई आवश्यक (24 घंटे के भीतर)",
+    urgentBannerText: "क्रॉस-मैच रक्त नमूना जमा करने की अंतिम तिथि बुधवार दोपहर 2:00 बजे (कल) है। लैब को NAT परीक्षण के लिए 18 घंटे चाहिए; देरी से गुरुवार का ट्रांसफ्यूजन टल जाएगा।",
+    s3ParsedBadge: "✓ विश्लेषित एवं सरल",
+    btnListenText: "सुनें (बोलकर पढ़ें)",
+    s3Heading: "यहाँ इसका सरल अर्थ है",
+    s3Subheading: "आपकी अस्पताल सूचना को सरल, स्पष्ट और व्यावहारिक भाषा में समझाया गया है।",
+    sumLabel: "इसका क्या अर्थ है",
+    sumTitle: "सरल भाषा में सारांश",
+    importantPointsTitle: "ⓘ महत्वपूर्ण बिंदु",
+    pt1Label: "नमूना जमा करने की अंतिम तिथि",
+    btnCalText: "कैलेंडर में जोड़ें (.ics)",
+    btnRemindText: "मुझे याद दिलाएं",
+    pt2Label: "आवश्यक रक्त समूह",
+    pt3Label: "आवश्यक दस्तावेज़",
+    pt4Label: "हीमोग्लोबिन नियम",
+    patientNoticeCardTitle: "⚠ मरीजों के लिए विशेष सूचना",
+    actionNeededPill: "कार्रवाई आवश्यक",
+    patientNoticeCardText: "यदि आपका ट्रांसफ्यूजन गुरुवार को है, तो गुरुवार की सुबह तक प्रतीक्षा न करें। आपको बुधवार दोपहर ही रक्त का नमूना देना होगा।",
+    nextStepsHeading: "आगे आपको क्या करना है",
+    officialCitationTag: "आधिकारिक स्रोत संदर्भ",
+    officialProtocolTitle: "ब्लड वॉरियर्स डे केयर प्रोटोकॉल",
+    officialCircularRef: "सर्कुलर संदर्भ #BW-THAL-2025-01 • सत्यापित जन 2025",
+    btnViewSource: "मूल आधिकारिक स्रोत देखें और हाइलाइट करें →",
+    fbPromptTitle: "क्या यह व्याख्या स्पष्ट थी?",
+    btnFbYes: "✓ हाँ, मैं समझ गया/गयी",
+    btnFbNo: "? मेरे मन में अभी भी प्रश्न हैं",
+    linkToStep5: "प्रतिक्रिया और स्वयंसेवक सहायता के लिए आगे बढ़ें →",
+    volHelpTitle: "♡ अतिरिक्त सहायता चाहिए?",
+    volAvailPill: "15 मिनट में स्वयंसेवक उपलब्ध",
+    volNavTitle: "स्वयंसेवक पीयर नेविगेटर",
+    volNavDesc: "प्रशिक्षित केयरगिवर जो आपकी ट्रांसफ्यूजन यात्रा को भली-भांति समझते हैं",
+    btnTalkVol: "🎧 ब्लड वॉरियर्स स्वयंसेवक से बात करें",
+
+    // Screen 4
+    backToExpl: "व्याख्या पर वापस जाएं",
+    s4StepPill: "चरण 4 / 5: मूल स्रोत",
+    verifiedRegistryTag: "✔ सत्यापित क्लिनिकल रजिस्ट्री",
+    s4Title: "मूल अस्पताल सूचना",
+    s4Subtitle: "क्षेत्रीय ट्रांसफ्यूजन समिति द्वारा सीधे जारी की गई अप्रकाशित मूल सूचना देखें।",
+    originatingSourceLabel: "जारीकर्ता स्रोत",
+    originatingSourceTitle: "क्षेत्रीय थैलेसीमिया ट्रांसफ्यूजन केंद्र एवं ब्लड वॉरियर्स क्लिनिकल एडवाइजरी",
+    originatingDate: "अद्यतन: 14 जनवरी 2025",
+    verifiedDocPill: "✓ सत्यापित आधिकारिक दस्तावेज़",
+    hospitalTextHeading: "अस्पताल का मूल पाठ — पूर्णतः यथावत",
+    hospitalTextDesc: "यह आपके डॉक्टर या स्वयंसेवक के साथ सत्यापन के लिए बिना किसी बदलाव के अस्पताल की सूचना है। इसमें कोई एआई बदलाव नहीं है ताकि क्लिनिकल शुद्धता बनी रहे।",
+    archivalRecordId: "🗄 अभिलेख आईडी: 2025-04",
+    verbatimPill: "यथावत प्रतिलिपि",
+    cryptoValidationText: "🛡 क्रिप्टोग्राफिक हस्ताक्षर सत्यापित",
+    copyBtnText: "पाठ कॉपी करें",
+    readTogetherHeading: "क्या इसे साथ मिलकर पढ़ने के लिए सहायता चाहिए?",
+    readTogetherDesc: "चिकित्सीय शब्द कठिन हो सकते हैं। हमारा स्वयंसेवक साथी इसे अभी आपके साथ फोन पर पढ़ सकता है।",
+    btnCallReadTogether: "📞 स्वयंसेवक को साथ पढ़ने के लिए कॉल करें",
+    btnContinueFeedback: "प्रतिक्रिया और स्वयंसेवक सहायता पर आगे बढ़ें →",
+    btnBackExplanation: "← व्याख्या पर वापस",
+
+    // Screen 5
+    backToSource: "मूल स्रोत पर वापस",
+    s5StepPill: "चरण 5 / 5: सहायता एवं संपर्क",
+    s5HeroTitle: "क्या यह मददगार रहा?",
+    s5HeroDesc: "क्या आप सूचना का अर्थ समझ पाए? हमें बताएं ताकि हम स्पष्टता में सुधार कर सकें या आपको मानव सहायता से जोड़ सकें।",
+    s5FeedbackQuestion: "क्या आपको सूचना का अर्थ समझ आया?",
+    fbYesTitle: "हाँ, मैं समझ गया/गयी",
+    fbYesDesc: "सब कुछ स्पष्ट और समझने योग्य है",
+    fbNoTitle: "मुझे अभी भी प्रश्न हैं",
+    fbNoDesc: "मुझे स्वयंसेवक समन्वयक से और मार्गदर्शन चाहिए",
+    fbVolunteerPrompt: "आप दूसरा प्रश्न पूछ सकते हैं या ब्लड वॉरियर्स के स्वयंसेवक से सीधी सहायता ले सकते हैं।",
+    btnCallVolunteerCare: "📞 स्वयंसेवक से बात करें",
+    btnAskAnother: "✎ दूसरा प्रश्न पूछें",
+    communityTag: "सामुदायिक देखभाल नेटवर्क",
+    peerSupportHeading: "ब्लड वॉरियर्स पीयर सपोर्ट",
+    peerSupportDesc: "हमारे स्वयंसेवक समुदाय के अनुभवी सदस्य और केयरगिवर हैं जो ट्रांसफ्यूजन में मदद करते हैं। प्रतिदिन सुबह 9 बजे से रात 8 बजे तक उपलब्ध।",
+    activeTodayPill: "● आज सक्रिय • टोल-फ्री • हिन्दी, तेलुगु, अंग्रेजी",
+    medicalDisclaimer: "ⓘ महत्वपूर्ण सुरक्षा अस्वीकरण: यह प्रणाली उपलब्ध सूचना को समझाती है परंतु किसी डॉक्टर या मानवीय चिकित्सा सहायता का स्थान नहीं लेती। अपनी उपचार योजना की पुष्टि हमेशा अपने हेमेटोलॉजिस्ट से करें।",
+    btnRestartText: "नई व्याख्या शुरू करें",
+    servingStat: "भारत भर में 4,200+ थैलेसीमिया योद्धाओं की सेवा में समर्पित",
+
+    // Bottom Nav
+    navAskText: "पूछें",
+    navExplainText: "व्याख्या",
+    navSourcesText: "स्रोत",
+    navCareText: "मदद",
+    navDonHomeText: "होम",
+    navDonEligText: "पात्रता",
+    navDonCalcText: "अगली तिथि",
+    navDonReqText: "आवश्यकताएं",
+    navDonGuideText: "गाइड",
+    footerNotice: "ब्लड वॉरियर्स इंडिया की एक गैर-लाभकारी पहल • सत्यापित स्रोत जानकारी"
+  },
+
+  te: {
+    langName: "తెలుగు",
+    hdTitle: "Explain & Act",
+    brandTag: "బ్లడ్ వారియర్స్ ఇండియా",
+    brandSub: "థలసేమియా సంరక్షణ మరియు సహాయక వేదిక",
+    step1Pill: "దశ 1 / 5",
+    welcomeTitle: "Explain & Act కి స్వాగతం",
+    welcomeDesc: "మీ ఆసుపత్రి నోటీసులను సులభమైన పదాలలో అర్థం చేసుకోండి, అధికారిక మూలాలను సరిచూసుకోండి మరియు సరైన జాగ్రత్తలు తీసుకోండి.",
+    chooseLangTitle: "మీ భాషను ఎంచుకోండి",
+    langCount: "3 అందుబాటులో ఉన్నాయి",
+    langNote: "🛡 సురక్షితమైనది మరియు గోప్యమైనది • తెలుగు, హిందీ మరియు ఇంగ్లీషులో లభ్యం",
+    btnContinueFromLang: "మీ పాత్రను ఎంచుకోవడానికి కొనసాగండి →",
+
+    // Role Picker
+    roleStepPill: "మీ సహచర మోడ్‌ను ఎంచుకోండి",
+    backToLang: "భాష ఎంపికకు తిరిగి వెళ్లండి",
+    roleTitle: "మీరు దీనిని ఎవరి కోసం ఉపయోగిస్తున్నారు?",
+    roleSubtitle: "మీ పాత్రను ఎంచుకోండి, తద్వారా మేము సరైన సమాచారం మరియు స్వచ్ఛంద సేవకుల మద్దతును అందించగలము.",
+    rolePatTitle: "నేను రోగిని లేదా సంరక్షకుడిని (కేర్‌గివర్)",
+    rolePatDesc: "ఆసుపత్రి రక్తమార్పిడి నోటీసులు, ల్యాబ్ పరీక్షలు, ఫెర్రిటిన్ నియమాలు మరియు డే-కేర్ సూచనలను సులభంగా అర్థం చేసుకోండి.",
+    roleDonTitle: "నేను రక్తదాతను (డోనర్)",
+    roleDonDesc: "రక్తదాన అర్హతను తనిఖీ చేయండి, తదుపరి రక్తదాన తేదీని లెక్కించండి, అత్యవసర అభ్యర్థనలను చూడండి మరియు సిద్ధం అవ్వండి.",
+    btnConfirmRole: "ఎంచుకున్న పాత్రతో కొనసాగండి →",
+    roleSafetyNote: "🔒 డోనర్ విభాగంలో ఎటువంటి రోగి గుర్తింపు లేదా ఆరోగ్య సమాచారం కనిపించదు.",
+
+    // Screen 2
+    backToRole: "పాత్ర ఎంపికకు తిరిగి వెళ్లండి",
+    s2StepPill: "దశ 2 / 5: సమాచారాన్ని నమోదు చేయండి",
+    s2Badge: "రోగి మరియు సంరక్షకుల సహచరి",
+    s2Title: "వివరణ కొరకు వివరాలను నమోదు చేయండి",
+    s2Desc: "మీ ఆసుపత్రి నోటీసును పేస్ట్ చేయండి, ఫోటోను అప్‌లోడ్ చేయండి లేదా మీ ప్రశ్నను టైప్ చేయండి.",
+    lblLang: "భాష:",
+    btnSampleText: "నమూనా నోటీసును లోడ్ చేయండి",
+    btnScanText: "నోటీసును స్కాన్ / అప్‌లోడ్ చేయండి",
+    btnMicText: "వాయిస్ ఇన్‌పుట్ (మైక్)",
+    btnClearText: "తుడిచివేయండి",
+    noticeBoxHeading: "ఆసుపత్రి నోటీసు లేదా సమాచారం",
+    lblPrivate: "🔒 ప్రైవేట్ మరియు సురక్షితం",
+    chooseActionHeading: "ఏం చేయాలనుకుంటున్నారో ఎంచుకోండి:",
+    modeExplainTitle: "వివరించండి",
+    modeExplainDesc: "సరళమైన సారాంశం మరియు చర్యల జాబితా",
+    modeAskTitle: "ప్రశ్న అడగండి",
+    modeAskDesc: "తేదీలు, హిమోగ్లోబిన్ లేదా నియమాల గురించి అడగండి",
+    safeGuidanceNote: "సురక్షిత మార్గదర్శకత్వం: బ్లడ్ వారియర్స్ ఇండియా వైద్య సలహా మార్గదర్శకాల ప్రకారం రూపొందించబడింది.",
+    goExplain: "ఈ సమాచారాన్ని వివరించండి →",
+    goAsk: "ఈ ప్రశ్నను అడగండి →",
+    quickQuestionsHeading: "త్వరిత ప్రశ్నలు (నొక్కండి)",
+
+    // "I'm not sure"
+    notSureBack: "ప్రశ్నను మార్చడానికి వెనుకకు వెళ్లండి",
+    notSureHeroTitle: "స్పష్టత లేదు: వైద్య సంబంధిత ప్రశ్న గుర్తించబడింది",
+    notSureHeroDesc: "మీ ప్రశ్న మందుల మోతాదు, లక్షణాలు లేదా వైద్య నిర్ణయాలకు సంబంధించినదిగా కనిపిస్తోంది.",
+    notSureWhyTitle: "దీనికి మేము ఆటోమేటిక్‌గా ఎందుకు సమాధానం ఇవ్వలేము",
+    notSureWhyText: "Explain & Act ఆసుపత్రి అడ్మినిస్ట్రేటివ్ నోటీసులు మరియు రక్తమార్పిడి షెడ్యూళ్లను వివరించడానికి మాత్రమే రూపొందించబడింది. వ్యక్తిగత మందులు (కెల్ఫర్, డెసిరాక్స్, అసూన్రా వంటివి) లేదా తీవ్రమైన లక్షణాలకు (జ్వరం, నొప్పులు) నిపుణులైన డాక్టర్ మాత్రమే సరైన సలహా ఇవ్వగలరు.",
+    notSureActionsTitle: "మీరు ఇప్పుడు చేయగలిగేవి:",
+    notSureCallBtn: "బ్లడ్ వారియర్స్ వాలంటీర్ డాక్టర్‌తో మాట్లాడండి",
+    notSureChatBtn: "వాట్సాప్ హెల్ప్‌లైన్‌లో సంప్రదించండి",
+    notSureRephraseBtn: "ఆసుపత్రి నోటీసుగా మళ్లీ రాయండి",
+
+    // Screen 3
+    s3Back: "సమాచార నమోదుకు తిరిగి వెళ్లండి",
+    s3StepPill: "దశ 3 / 5: వివరణ మరియు తదుపరి చర్యలు",
+    urgentBannerTitle: "అత్యవసర చర్య అవసరం (24 గంటలలోపు)",
+    urgentBannerText: "క్రాస్-మ్యాచ్ రక్త నమూనా సమర్పించడానికి చివరి గడువు బుధవారం మధ్యాహ్నం 2:00 గంటలు (రేపు). NAT పరీక్షకు 18 గంటల సమయం పడుతుంది; ఆలస్యమైతే గురువారం రక్తమార్పిడి నిలిచిపోతుంది.",
+    s3ParsedBadge: "✓ సులభతరం చేయబడింది",
+    btnListenText: "వినండి (వాయిస్)",
+    s3Heading: "దీని సరళమైన అర్థం ఇది",
+    s3Subheading: "మీ ఆసుపత్రి నోటీసు నుండి స్పష్టమైన, ఆచరణాత్మక తెలుగులోకి అనువదించబడింది.",
+    sumLabel: "దీని అర్థం ఏమిటి",
+    sumTitle: "సరళమైన సారాంశం",
+    importantPointsTitle: "ⓘ ముఖ్యమైన అంశాలు",
+    pt1Label: "నమూనా సమర్పణ గడువు",
+    btnCalText: "క్యాలెండర్‌కు జోడించండి (.ics)",
+    btnRemindText: "నాకు గుర్తు చేయండి",
+    pt2Label: "అవసరమైన రక్త వర్గం",
+    pt3Label: "కావలసిన పత్రం",
+    pt4Label: "హిమోగ్లోబిన్ నిబంధన",
+    patientNoticeCardTitle: "⚠ రోగులకు ముఖ్య గమనిక",
+    actionNeededPill: "తక్షణ చర్య అవసరం",
+    patientNoticeCardText: "మీ రక్తమార్పిడి గురువారం ఉంటే, గురువారం ఉదయం వరకు ఆగవద్దు. మీరు బుధవారం మధ్యాహ్నమే రక్త నమూనాను ఇవ్వాలి.",
+    nextStepsHeading: "మీరు తర్వాత చేయవలసిన పనులు",
+    officialCitationTag: "అధికారిక మూల ప్రమాణం",
+    officialProtocolTitle: "బ్లడ్ వారియర్స్ డే కేర్ ప్రోటోకాల్",
+    officialCircularRef: "సర్క్యులర్ రెఫరెన్స్ #BW-THAL-2025-01 • ధృవీకరించబడింది జనవరి 2025",
+    btnViewSource: "అసలు అధికారిక నోటీసును చూడండి →",
+    fbPromptTitle: "ఈ వివరణ మీకు స్పష్టంగా అర్థమైందా?",
+    btnFbYes: "✓ అవును, నాకు అర్థమైంది",
+    btnFbNo: "? నాకు ఇంకా సందేహాలు ఉన్నాయి",
+    linkToStep5: "సహాయం మరియు వాలంటీర్ మద్దతు కొరకు కొనసాగండి →",
+    volHelpTitle: "♡ మరింత సహాయం కావాలా?",
+    volAvailPill: "15 నిమిషాల్లో వాలంటీర్ అందుబాటులో ఉంటారు",
+    volNavTitle: "స్వచ్ఛంద సంరక్షక మార్గదర్శి",
+    volNavDesc: "మీ రక్తమార్పిడి ప్రయాణాన్ని అర్థం చేసుకునే అనుభవజ్ఞులైన వాలంటీర్లు",
+    btnTalkVol: "🎧 బ్లడ్ వారియర్స్ వాలంటీర్‌తో మాట్లాడండి",
+
+    // Screen 4
+    backToExpl: "వివరణకు తిరిగి వెళ్లండి",
+    s4StepPill: "దశ 4 / 5: అసలు మూలం",
+    verifiedRegistryTag: "✔ ధృవీకరించబడిన క్లినికల్ రికార్డు",
+    s4Title: "అసలు అధికారిక సమాచారం",
+    s4Subtitle: "రీజినల్ ట్రాన్స్‌ఫ్యూజన్ కమిటీ జారీ చేసిన అసలు వైద్య ప్రకటనను పరిశీలించండి.",
+    originatingSourceLabel: "మూల సమాచార విభాగం",
+    originatingSourceTitle: "రీజినల్ థలసేమియా ట్రాన్స్‌ఫ్యూజన్ సెంటర్ & బ్లడ్ వారియర్స్ క్లినికల్ అడ్వైజరీ",
+    originatingDate: "తాజాకరణ: 14 జనవరి 2025",
+    verifiedDocPill: "✓ ధృవీకరించబడిన అధికారిక పత్రం",
+    hospitalTextHeading: "ఆసుపత్రి అసలు పాఠం — మార్పులు లేకుండా",
+    hospitalTextDesc: "ఇది వైద్యుల వద్ద నిర్ధారించుకోవడానికి ఎలాంటి మార్పులు లేని ఆసుపత్రి ప్రకటన. క్లినికల్ సమగ్రత కొరకు ఎలాంటి మార్పులు చేయలేదు.",
+    archivalRecordId: "🗄 రికార్డ్ ఐడి: 2025-04",
+    verbatimPill: "యథాతథ ప్రతి",
+    cryptoValidationText: "🛡 డిజిటల్ సంతకం ధృవీకరించబడింది",
+    copyBtnText: "టెక్స్ట్ కాపీ చేయండి",
+    readTogetherHeading: "దీనిని మీతో కలిసి చదవడానికి ఎవరైనా కావాలా?",
+    readTogetherDesc: "వైద్య పదాలు సంక్లిష్టంగా ఉండవచ్చు. మా వాలంటీర్ ఇప్పుడే మీతో కలిసి ఫోన్‌లో చదివి వివరించగలరు.",
+    btnCallReadTogether: "📞 కలిసి చదవడానికి వాలంటీర్‌కు కాల్ చేయండి",
+    btnContinueFeedback: "ఫీడ్‌బ్యాక్ & వాలంటీర్ సహాయానికి కొనసాగండి →",
+    btnBackExplanation: "← వివరణకు తిరిగి వెళ్లండి",
+
+    // Screen 5
+    backToSource: "అసలు మూలానికి తిరిగి వెళ్లండి",
+    s5StepPill: "దశ 5 / 5: ఫీడ్‌బ్యాక్ మరియు సంరక్షణ",
+    s5HeroTitle: "ఇది మీకు ఉపయోగపడిందా?",
+    s5HeroDesc: "సమాచార అర్థం మీకు స్పష్టంగా తెలిసిందా? మాకు తెలియజేయండి, తద్వారా మేము మరింత మెరుగుపరచగలము లేదా వాలంటీర్ సహాయం అందించగలము.",
+    s5FeedbackQuestion: "సమాచారం మీకు స్పష్టంగా అర్థమైందా?",
+    fbYesTitle: "అవును, నాకు అర్థమైంది",
+    fbYesDesc: "ప్రతిదీ స్పష్టంగా మరియు సులభంగా ఉంది",
+    fbNoTitle: "నాకు ఇంకా సందేహాలు ఉన్నాయి",
+    fbNoDesc: "నాకు వాలంటీర్ సమన్వయకర్త నుండి మరింత మార్గదర్శకత్వం కావాలి",
+    fbVolunteerPrompt: "మీరు మరొక ప్రశ్న అడగవచ్చు లేదా బ్లడ్ వారియర్స్ వాలంటీర్ నుండి ప్రత్యక్ష సహాయం పొందవచ్చు.",
+    btnCallVolunteerCare: "📞 వాలంటీర్‌తో మాట్లాడండి",
+    btnAskAnother: "✎ మరొక ప్రశ్న అడగండి",
+    communityTag: "కమ్యూనిటీ కేర్ నెట్‌వర్క్",
+    peerSupportHeading: "బ్లడ్ వారియర్స్ పీర్ సపోర్ట్",
+    peerSupportDesc: "మా వాలంటీర్లు అనుభవజ్ఞులైన కేర్‌గివర్లు, వారు ఆసుపత్రితో సమన్వయం చేయడంలో సహాయపడతారు. ప్రతిరోజూ ఉదయం 9 నుండి రాత్రి 8 వరకు అందుబాటులో ఉంటారు.",
+    activeTodayPill: "● నేడు అందుబాటులో ఉంది • టోల్-ఫ్రీ • తెలుగు, హిందీ, ఇంగ్లీష్",
+    medicalDisclaimer: "ⓘ ముఖ్యమైన భద్రతా గమనిక: ఈ వ్యవస్థ అందుబాటులో ఉన్న సమాచారాన్ని వివరిస్తుంది కానీ డాక్టర్ వైద్య చికిత్సకు ప్రత్యామ్నాయం కాదు. మీ రక్తమార్పిడి షెడ్యూల్‌ను ఎల్లప్పుడూ మీ హెమటాలజిస్ట్‌తో ధృవీకరించుకోండి.",
+    btnRestartText: "కొత్త వివరణను ప్రారంభించండి",
+    servingStat: "భారతదేశం అంతటా 4,200+ పైగా థలసేమియా యోధులకు సేవలందిస్తోంది",
+
+    // Bottom Nav
+    navAskText: "అడగండి",
+    navExplainText: "వివరణ",
+    navSourcesText: "మూలాలు",
+    navCareText: "సంరక్షణ",
+    navDonHomeText: "హోమ్",
+    navDonEligText: "అర్హత",
+    navDonCalcText: "తదుపరి తేదీ",
+    navDonReqText: "అభ్యర్థనలు",
+    navDonGuideText: "గైడ్",
+    footerNotice: "బ్లడ్ వారియర్స్ ఇండియా వారి లాభాపేక్షలేని కార్యక్రమం • ధృవీకరించబడిన సమాచారం"
+  }
+};
+
+/* =========================================================================
+   APPLICATION CONTROLLER
+   ========================================================================= */
+var $ = function(s, r) { return (r || document).querySelector(s); };
+var $$ = function(s) { return [].slice.call(document.querySelectorAll(s)); };
+
+// State variables
+var lang = 0; // 0: English, 1: Hindi, 2: Telugu
+var langCode = "en"; // "en", "hi", "te"
+var role = "patient"; // "patient" or "donor"
+var mode = "explain"; // "explain" or "ask"
+var cur = 1; // current screen ID (numeric or string)
+var done = []; // completed checklist step indices
+var speechRecognition = null;
+var isRecording = false;
+var userGender = "male"; // for donor calculation
+var donorAnswers = {}; // eligibility questionnaire answers
+
+/* =========================================================================
+   BACKEND CONNECTION (FastAPI in backend/main.py)
+   Open the page at http://127.0.0.1:8000/app so it shares the API's origin.
+   ========================================================================= */
+var API_BASE = window.EA_API_BASE || (location.protocol === "file:" ? "http://127.0.0.1:8000" : "");
+
+function api(path, options) {
+  return fetch(API_BASE + path, options).then(function(res) {
+    return res.json().catch(function() { return {}; }).then(function(data) {
+      if (!res.ok) {
+        throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. Please try again.");
+      }
+      return data;
+    });
+  }, function() {
+    throw new Error(UI().offline);
+  });
+}
+
+function postJSON(path, body) {
+  return api(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+}
+
+// Latest backend answer: { mode, text, sessionId, explanation | answer, sources }
+var result = null;
+var chatBusy = false;
+var bloodRequests = [];
+var contact = null;
+
+// Strings for content that is built from backend data
+var UI_TEXT = {
+  en: {
+    working: "Working on it…",
+    offline: "Cannot reach the server. Is the backend running?",
+    needInput: "Explain a notice or ask a question first",
+    yourDocument: "Your document",
+    chars: "characters you entered",
+    platformSources: "Blood Warriors platform information",
+    noSources: "No platform document was cited for this answer.",
+    yourQuestion: "Your question",
+    sourceTag: "SOURCE",
+    calendar: "Add to calendar (.ics)",
+    remind: "Remind me",
+    remindSet: "Reminder set",
+    chatHeading: "Ask a follow-up question",
+    chatPlaceholder: "Ask anything about this notice…",
+    chatSend: "Ask →",
+    you: "You",
+    assistant: "Explain & Act",
+    scanning: "Reading your document…",
+    scanNoText: "No readable text found. Try a clearer photo.",
+    scanDone: "Text extracted from your document",
+    neededBy: "Needed by",
+    units: "unit(s)",
+    noRequests: "No open requests match these filters.",
+    showAll: "Show All Requests",
+    loadingRequests: "Loading requests…",
+    page: "page",
+    sessionEnded: "Your session ended. Please explain the notice again."
+  },
+  hi: {
+    working: "काम चल रहा है…",
+    offline: "सर्वर से संपर्क नहीं हो पा रहा है। क्या बैकएंड चल रहा है?",
+    needInput: "पहले कोई सूचना समझाएं या प्रश्न पूछें",
+    yourDocument: "आपका दस्तावेज़",
+    chars: "अक्षर जो आपने दर्ज किए",
+    platformSources: "ब्लड वॉरियर्स प्लेटफ़ॉर्म की जानकारी",
+    noSources: "इस उत्तर के लिए किसी प्लेटफ़ॉर्म दस्तावेज़ का उल्लेख नहीं किया गया।",
+    yourQuestion: "आपका प्रश्न",
+    sourceTag: "स्रोत",
+    calendar: "कैलेंडर में जोड़ें (.ics)",
+    remind: "मुझे याद दिलाएं",
+    remindSet: "रिमाइंडर सेट हो गया",
+    chatHeading: "आगे का प्रश्न पूछें",
+    chatPlaceholder: "इस सूचना के बारे में कुछ भी पूछें…",
+    chatSend: "पूछें →",
+    you: "आप",
+    assistant: "Explain & Act",
+    scanning: "आपका दस्तावेज़ पढ़ा जा रहा है…",
+    scanNoText: "पढ़ने योग्य टेक्स्ट नहीं मिला। साफ़ फ़ोटो आज़माएं।",
+    scanDone: "आपके दस्तावेज़ से टेक्स्ट निकाला गया",
+    neededBy: "इस तारीख तक चाहिए",
+    units: "यूनिट",
+    noRequests: "इन फ़िल्टरों से मेल खाता कोई अनुरोध नहीं है।",
+    showAll: "सभी अनुरोध दिखाएं",
+    loadingRequests: "अनुरोध लोड हो रहे हैं…",
+    page: "पृष्ठ",
+    sessionEnded: "आपका सत्र समाप्त हो गया। कृपया सूचना फिर से समझाएं।"
+  },
+  te: {
+    working: "పని జరుగుతోంది…",
+    offline: "సర్వర్‌ను చేరుకోలేకపోతున్నాం. బ్యాకెండ్ నడుస్తోందా?",
+    needInput: "ముందుగా ఒక నోటీసును వివరించండి లేదా ప్రశ్న అడగండి",
+    yourDocument: "మీ పత్రం",
+    chars: "మీరు నమోదు చేసిన అక్షరాలు",
+    platformSources: "బ్లడ్ వారియర్స్ ప్లాట్‌ఫారమ్ సమాచారం",
+    noSources: "ఈ సమాధానానికి ప్లాట్‌ఫారమ్ పత్రం ఏదీ ఉదహరించబడలేదు.",
+    yourQuestion: "మీ ప్రశ్న",
+    sourceTag: "మూలం",
+    calendar: "క్యాలెండర్‌కు జోడించండి (.ics)",
+    remind: "నాకు గుర్తు చేయండి",
+    remindSet: "రిమైండర్ సెట్ చేయబడింది",
+    chatHeading: "మరో ప్రశ్న అడగండి",
+    chatPlaceholder: "ఈ నోటీసు గురించి ఏదైనా అడగండి…",
+    chatSend: "అడగండి →",
+    you: "మీరు",
+    assistant: "Explain & Act",
+    scanning: "మీ పత్రాన్ని చదువుతున్నాం…",
+    scanNoText: "చదవగలిగే వచనం కనబడలేదు. స్పష్టమైన ఫోటో ప్రయత్నించండి.",
+    scanDone: "మీ పత్రం నుండి వచనం తీసుకోబడింది",
+    neededBy: "ఈ తేదీలోపు అవసరం",
+    units: "యూనిట్లు",
+    noRequests: "ఈ ఫిల్టర్‌లకు సరిపోయే అభ్యర్థనలు లేవు.",
+    showAll: "అన్ని అభ్యర్థనలు చూపించు",
+    loadingRequests: "అభ్యర్థనలు లోడ్ అవుతున్నాయి…",
+    page: "పేజీ",
+    sessionEnded: "మీ సెషన్ ముగిసింది. దయచేసి నోటీసును మళ్లీ వివరించండి."
+  }
+};
+function UI() { return UI_TEXT[langCode] || UI_TEXT.en; }
+
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function(c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+
+// Small markdown renderer for /api/platform-ask and /api/chat answers.
+// Input is escaped first, so model output can never inject HTML.
+function md(text) {
+  var inline = function(s) {
+    return esc(s)
+      .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+      .replace(/\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]/g, '<sup class="src-jump-badge">$1</sup>');
+  };
+  var html = [], list = null;
+  var close = function() { if (list) { html.push("</" + list + ">"); list = null; } };
+  String(text || "").split(/\r?\n/).forEach(function(line) {
+    var t = line.trim(), m;
+    if (!t) { close(); return; }
+    if ((m = t.match(/^#{1,6}\s+(.*)$/))) {
+      close();
+      html.push('<h4 style="margin:14px 0 6px;color:var(--mar)">' + inline(m[1]) + "</h4>");
+    } else if ((m = t.match(/^[-*•]\s+(.*)$/))) {
+      if (list !== "ul") { close(); html.push('<ul style="padding-left:20px;margin:6px 0">'); list = "ul"; }
+      html.push("<li>" + inline(m[1]) + "</li>");
+    } else if ((m = t.match(/^\d+[.)]\s+(.*)$/))) {
+      if (list !== "ol") { close(); html.push('<ol style="padding-left:20px;margin:6px 0">'); list = "ol"; }
+      html.push("<li>" + inline(m[1]) + "</li>");
+    } else {
+      close();
+      html.push('<p style="margin:6px 0">' + inline(t) + "</p>");
+    }
+  });
+  close();
+  return html.join("");
+}
+
+function renderSources(sources) {
+  if (!sources || !sources.length) {
+    return '<p style="color:var(--mut);font-size:14px;margin:10px 0 0">' + esc(UI().noSources) + "</p>";
+  }
+  return '<ul style="padding-left:20px;margin:10px 0 0;font-size:14px">' + sources.map(function(s) {
+    var title = esc(s.title) + (s.page ? " (" + esc(UI().page) + " " + esc(s.page) + ")" : "");
+    var link = /^https?:\/\//.test(s.url || "")
+      ? '<a href="' + esc(s.url) + '" target="_blank" rel="noopener" style="color:var(--mar)">' + title + "</a>"
+      : title;
+    return "<li>[" + esc(s.ids.join(", ")) + "] " + link + ' <small style="color:var(--mut)">— ' + esc(s.source_name) + "</small></li>";
+  }).join("") + "</ul>";
+}
+
+function endSession() {
+  if (result && result.sessionId) {
+    fetch(API_BASE + "/api/session/" + encodeURIComponent(result.sessionId), { method: "DELETE", keepalive: true }).catch(function() {});
+  }
+}
+
+// Language definitions
+var LANGS_DEF = [
+  ["English", "Simple English explanations", "Standard", "en", "en-IN"],
+  ["हिन्दी", "सरल हिन्दी में व्याख्या", "लोकप्रिय", "hi", "hi-IN"],
+  ["తెలుగు", "సులభమైన తెలుగు వివరణ", "ప్రాంతీయ", "te", "te-IN"]
+];
+
+var SCREEN_TITLES = {
+  1: "Welcome & Language",
+  "1b": "Choose Role",
+  2: "Ask & Explain",
+  3: "Explanation Result",
+  4: "Source Verification",
+  5: "Volunteer Support",
+  "s-notsure": "Safety Guidance",
+  "d-home": "Donor Home",
+  "d-elig": "Donor Eligibility",
+  "d-calc": "Next Donation Date",
+  "d-req": "Urgent Requests",
+  "d-guide": "Donor Guide"
+};
+
+// Safe storage wrapper
+function storageGet(k, d) {
+  try { return localStorage.getItem(k) || d; } catch(e) { return d; }
+}
+function storageSet(k, v) {
+  try { localStorage.setItem(k, v); } catch(e) {}
+}
+
+// Toast helper
+function toast(msg) {
+  var t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("on");
+  setTimeout(function() { t.classList.remove("on"); }, 2400);
+}
+
+// Navigation controller
+function go(target) {
+  if ((String(target) === "3" || String(target) === "4") && !result) {
+    toast(UI().needInput);
+    target = 2;
+  }
+  cur = target;
+  var secId;
+  if (target === 1 || target === "1") secId = "s1";
+  else if (target === "1b") secId = "s1b";
+  else if (target === "s-notsure" || target === "notsure") secId = "s-notsure";
+  else if (typeof target === "number" || (!isNaN(target) && !target.toString().includes("-"))) secId = "s" + target;
+  else if (target.toString().startsWith("d-")) secId = "s-" + target.replace("-", ""); // "d-home" -> "s-dhome"
+  else if (target.toString().startsWith("s-")) secId = target;
+  else secId = "s-" + target;
+
+  // Toggle sections
+  $$("section").forEach(function(s) {
+    s.classList.toggle("on", s.id === secId);
+  });
+
+  // Header & bottom nav visibility
+  var isWelcome = (target === 1 || target === "1");
+  $("#hd").classList.toggle("hide", isWelcome);
+  $("#nav").classList.toggle("hide", isWelcome);
+
+  // Update header subtitle
+  if (SCREEN_TITLES[target]) {
+    $("#hdSubText").textContent = SCREEN_TITLES[target];
+  }
+  $("#roleBadge").textContent = (role === "donor" ? "Donor" : "Patient");
+  $("#roleBadge").className = "pill " + (role === "donor" ? "g" : "r");
+
+  // Bottom Nav tabs active state
+  var isDonorScreen = target.toString().startsWith("d-");
+  $("#patientNavRow").classList.toggle("hide", isDonorScreen);
+  $("#donorNavRow").classList.toggle("hide", !isDonorScreen);
+  $("#nav").className = isDonorScreen ? "donor-nav" : "";
+
+  if (!isDonorScreen) {
+    var pMap = { 2: 0, 3: 1, 4: 2, 5: 3 };
+    $$("#patientNavRow button").forEach(function(b, i) {
+      b.classList.toggle("on", pMap[target] === i);
+    });
+  } else {
+    var dMap = { "d-home": 0, "d-elig": 1, "d-calc": 2, "d-req": 3, "d-guide": 4 };
+    $$("#donorNavRow button").forEach(function(b, i) {
+      b.classList.toggle("on", dMap[target] === i);
+    });
+  }
+
+  // Cancel any active speech synthesis
+  if (window.speechSynthesis) speechSynthesis.cancel();
+
+  // Scroll to top
+  window.scrollTo(0, 0);
+}
+
+// Set application language and re-render all dynamic copy
+function setLanguage(idx) {
+  lang = idx;
+  langCode = LANGS_DEF[lang][3];
+  document.documentElement.lang = langCode;
+
+  // Render language selection cards
+  $("#langs").innerHTML = LANGS_DEF.map(function(l, i) {
+    return '<button class="lang' + (i === lang ? ' sel' : '') + '" data-lang="' + i + '" aria-pressed="' + (i === lang) + '">' +
+      '<span class="r">' + (i === lang ? '✓' : '') + '</span>' +
+      '<div><b>' + l[0] + '</b><small>' + l[1] + '</small></div>' +
+      '<span class="pill">' + l[2] + '</span>' +
+    '</button>';
+  }).join("");
+
+  $("#selLbl").textContent = "✓ Selected: " + LANGS_DEF[lang][0];
+  $("#lgNow").textContent = LANGS_DEF[lang][0];
+
+  // Apply translations to all DOM elements with matching keys
+  var t = I18N[langCode];
+  if (t) {
+    for (var key in t) {
+      var el = document.getElementById(key);
+      if (el) {
+        if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
+          // preserve inputs
+        } else {
+          el.innerHTML = t[key];
+        }
+      }
+    }
+  }
+
+  // Labels for backend-driven parts of the page
+  $("#chatHeading").textContent = UI().chatHeading;
+  $("#chatInput").placeholder = UI().chatPlaceholder;
+  $("#chatSend").textContent = UI().chatSend;
+  if (result) renderResult();
+
+  // Render quick questions
+  var qs = MOCKED_DATA.quickQuestions[langCode] || MOCKED_DATA.quickQuestions.en;
+  $("#qs").innerHTML = qs.map(function(q) {
+    return '<button class="q" data-q="' + q + '"><span>' + q + '</span><i>⊕</i></button>';
+  }).join("");
+
+  // Re-render donor questionnaire and request cards
+  renderEligibilityQuestions();
+  renderRequests(activeFilter("bgroup"), activeFilter("city"));
+
+  storageSet("ea_lang", lang);
+}
+
+// Quotes from the explanation that were found in the original text, in order
+// of appearance: [{ start, end, id }]. Built by renderOriginal().
+var quoteMarks = [];
+
+// Wrap text in a tap-to-source link when its quote was found in the original
+function sourceLink(html, quote) {
+  var mark = findQuote(quote);
+  if (!mark) return html;
+  return '<span class="src-jump" data-src="' + mark.id + '" tabindex="0" role="button" title="Tap to highlight source line">' + html + "</span>" +
+    '<span class="src-jump-badge">Source #' + (quoteMarks.indexOf(mark) + 1) + "</span>";
+}
+
+function findQuote(quote) {
+  if (!quote || !result) return null;
+  var start = result.text.indexOf(quote.trim());
+  if (start < 0) return null;
+  for (var i = 0; i < quoteMarks.length; i++) {
+    if (quoteMarks[i].start === start) return quoteMarks[i];
+  }
+  return null;
+}
+
+// Screen 4: the user's own text, with every quoted sentence marked so the
+// "Source #n" links on screen 3 can jump to and highlight it.
+function renderOriginal() {
+  var text = result.text;
+  var quotes = [];
+  if (result.mode === "explain") {
+    var e = result.explanation;
+    quotes = [e.summary_quote, e.warning_quote].concat(e.key_points.map(function(p) { return p.quote; }));
+  }
+
+  var ranges = [];
+  quotes.forEach(function(q) {
+    q = (q || "").trim();
+    var start = q ? text.indexOf(q) : -1;
+    if (start < 0) return;
+    var end = start + q.length;
+    var overlaps = ranges.some(function(r) { return start < r.end && end > r.start; });
+    if (!overlaps) ranges.push({ start: start, end: end });
+  });
+  ranges.sort(function(a, b) { return a.start - b.start; });
+  quoteMarks = ranges.map(function(r, i) { return { start: r.start, end: r.end, id: "src-q" + i }; });
+
+  var html = "", pos = 0;
+  quoteMarks.forEach(function(m) {
+    html += esc(text.slice(pos, m.start)) +
+      '<mark id="' + m.id + '" class="source-highlight-block" style="background:none;color:inherit;padding:0 2px">' + esc(text.slice(m.start, m.end)) + "</mark>";
+    pos = m.end;
+  });
+  $("#orig").innerHTML = html + esc(text.slice(pos));
+}
+
+function renderResult() {
+  var t = UI();
+  var isExplain = result.mode === "explain";
+  renderOriginal();
+
+  $("#explainOnly").classList.toggle("hide", !isExplain);
+  $("#tapHint").classList.toggle("hide", !isExplain || !quoteMarks.length);
+  $("#sourceCardTag").textContent = t.sourceTag;
+
+  if (!isExplain) {
+    $("#sumTxt").innerHTML = md(result.answer);
+    $("#warnTxt").classList.add("hide");
+    $("#urgentBanner").classList.add("hide");
+    $("#sourceCardTitle").textContent = t.platformSources;
+    $("#sourceCardSub").textContent = t.yourQuestion + ": " + result.text.slice(0, 120) + (result.text.length > 120 ? "…" : "");
+    $("#sourceList").innerHTML = renderSources(result.sources);
+    return;
+  }
+
+  var e = result.explanation;
+  $("#sumTxt").innerHTML = '<p style="margin:0">' + sourceLink(esc(e.summary), e.summary_quote) + "</p>";
+
+  $("#warnTxt").classList.toggle("hide", !e.warning);
+  $("#warnTxt").innerHTML = sourceLink(esc(e.warning), e.warning_quote);
+
+  $("#importantPointsTitle").classList.toggle("hide", !e.key_points.length);
+  $("#points").classList.toggle("hide", !e.key_points.length);
+  $("#points").innerHTML = e.key_points.map(function(p, i) {
+    var dateActions = parseDate(p.date) ?
+      '<div class="date-actions-bar">' +
+        '<button class="btn-action" data-cal="' + i + '">📅 <span>' + esc(t.calendar) + "</span></button>" +
+        '<button class="btn-action" data-remind="' + i + '">🔔 <span>' + esc(t.remind) + "</span></button>" +
+      "</div>" : "";
+    return '<div class="pt">' +
+      '<span class="m">' + esc(p.icon || "•") + "</span>" +
+      '<div style="flex:1">' +
+        "<small>" + esc(p.label) + "</small>" +
+        "<b" + (dateActions ? ' style="color:var(--mar)"' : "") + ">" + sourceLink(esc(p.value), p.quote) + "</b>" +
+        dateActions +
+      "</div>" +
+    "</div>";
+  }).join("");
+
+  $("#noticeCard").classList.toggle("hide", !e.notice);
+  $("#noticeText").textContent = e.notice;
+
+  $("#urgentBanner").classList.toggle("hide", !(e.urgent.is_urgent && e.urgent.message));
+  $("#urgentBannerText").textContent = e.urgent.message;
+
+  $("#sourceCardTitle").textContent = t.yourDocument;
+  $("#sourceCardSub").textContent = result.text.length + " " + t.chars;
+  $("#sourceList").innerHTML = e.disclaimer ?
+    '<p style="color:var(--mut);font-size:13px;margin:10px 0 0">ⓘ ' + esc(e.disclaimer) + "</p>" : "";
+
+  renderSteps();
+}
+
+// "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM" as a local date; date-only means 2 PM
+function parseDate(s) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(s || "");
+  if (!m) return null;
+  return new Date(+m[1], +m[2] - 1, +m[3], m[4] ? +m[4] : 14, m[5] ? +m[5] : 0);
+}
+
+// Render patient checklist steps
+function renderSteps() {
+  var steps = (result && result.mode === "explain") ? result.explanation.steps : [];
+  $("#steps").innerHTML = steps.map(function(s, i) {
+    var d = done.indexOf(i) > -1;
+    return '<button class="step' + (d ? ' done' : '') + '" data-step="' + i + '" aria-pressed="' + d + '">' +
+      '<span class="cb">' + (d ? '✓' : '') + '</span>' +
+      '<div><small>STEP ' + (i + 1) + '</small><b>' + esc(s) + '</b></div>' +
+    '</button>';
+  }).join("");
+  $("#prog").textContent = done.length + " of " + steps.length + " done";
+}
+
+// Character counter
+function count() {
+  var n = $("#txt").value.length;
+  $("#cnt").textContent = n + " chars";
+}
+
+// Source Highlighting logic: Jump to Screen 4 and focus target paragraph
+function jumpToSource(targetId) {
+  go(4);
+  setTimeout(function() {
+    $$(".source-highlight-block").forEach(function(el) {
+      el.classList.remove("highlighted");
+    });
+    var target = document.getElementById(targetId);
+    if (target) {
+      target.classList.add("highlighted");
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast("Highlighted verified hospital circular sentence");
+    }
+  }, 150);
+}
+
+// Generate and trigger download of iCalendar (.ics) file in the browser
+function generateCalendarEvent(title, desc, location, startDate, endDate) {
+  var formatICSDate = function(d) {
+    return d.toISOString().replace(/-|:|\.\d+/g, "");
+  };
+  var icsText = function(s) {
+    return String(s || "").replace(/\\/g, "\\\\").replace(/[;,]/g, "\\$&").replace(/\r?\n/g, "\\n");
+  };
+  title = icsText(title);
+  desc = icsText(desc);
+  location = icsText(location);
+
+  var now = new Date();
+  var start = startDate || new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 14, 0, 0);
+  var end = endDate || new Date(start.getTime() + 60 * 60 * 1000);
+
+  var ics = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Blood Warriors India//Explain & Act Companion//EN",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    "BEGIN:VEVENT",
+    "UID:bw-" + Date.now() + "@bloodwarriorsindia.org",
+    "DTSTAMP:" + formatICSDate(now),
+    "DTSTART:" + formatICSDate(start),
+    "DTEND:" + formatICSDate(end),
+    "SUMMARY:" + title,
+    "DESCRIPTION:" + desc,
+    "LOCATION:" + location,
+    "STATUS:CONFIRMED",
+    "BEGIN:VALARM",
+    "TRIGGER:-PT2H",
+    "DESCRIPTION:Blood Warriors Reminder: 2 hours until deadline",
+    "ACTION:DISPLAY",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR"
+  ].join("\r\n");
+
+  var blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+  var link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.setAttribute("download", "blood-warriors-schedule.ics");
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  toast("Downloaded calendar event (.ics)");
+}
+
+// Check if query is clinical / medication-related ("I'm not sure" state trigger)
+function checkSymptomOrMedication(text) {
+  var lower = text.toLowerCase();
+  for (var i = 0; i < MOCKED_DATA.symptomKeywords.length; i++) {
+    var kw = MOCKED_DATA.symptomKeywords[i].toLowerCase();
+    if (lower.indexOf(kw) > -1) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Voice input via Web Speech API
+function initSpeechInput() {
+  var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    toast("Speech recognition is not supported in this browser. Please type directly.");
+    return;
+  }
+
+  if (isRecording) {
+    if (speechRecognition) speechRecognition.stop();
+    isRecording = false;
+    $("#recordingBadge").classList.add("hide");
+    $("#btnMic").classList.remove("active-recording");
+    return;
+  }
+
+  speechRecognition = new SpeechRec();
+  speechRecognition.lang = LANGS_DEF[lang][4]; // "en-IN", "hi-IN", "te-IN"
+  speechRecognition.interimResults = false;
+  speechRecognition.maxAlternatives = 1;
+
+  speechRecognition.onstart = function() {
+    isRecording = true;
+    $("#recordingBadge").classList.remove("hide");
+    $("#btnMic").classList.add("active-recording");
+    toast("Listening... Speak your notice or question");
+  };
+
+  speechRecognition.onresult = function(event) {
+    var transcript = event.results[0][0].transcript;
+    var x = $("#txt");
+    x.value = (x.value ? x.value + " " : "") + transcript;
+    count();
+    toast("Voice captured!");
+  };
+
+  speechRecognition.onerror = function(err) {
+    toast("Speech recognition error: " + (err.error || "unavailable"));
+    isRecording = false;
+    $("#recordingBadge").classList.add("hide");
+    $("#btnMic").classList.remove("active-recording");
+  };
+
+  speechRecognition.onend = function() {
+    isRecording = false;
+    $("#recordingBadge").classList.add("hide");
+    $("#btnMic").classList.remove("active-recording");
+  };
+
+  speechRecognition.start();
+}
+
+// Simulated OCR extraction
+// Upload a document/photo and put its text in the box (POST /api/extract-text)
+function scanDocument(file) {
+  var form = new FormData();
+  form.append("file", file);
+  $("#scanModal").classList.remove("hide");
+  $("#scanStatusTitle").textContent = UI().scanning;
+
+  api("/api/extract-text", { method: "POST", body: form }).then(function(data) {
+    if (data.status !== "success") throw new Error(data.message || UI().scanNoText);
+    $("#txt").value = data.text;
+    count();
+    toast(UI().scanDone);
+  }).catch(function(err) {
+    toast(err.message);
+  }).then(function() {
+    $("#scanModal").classList.add("hide");
+    $("#scanInput").value = "";
+  });
+}
+
+// Render Donor Eligibility Questions
+function renderEligibilityQuestions() {
+  var list = $("#eligQuestionList");
+  if (!list) return;
+
+  var qList = MOCKED_DATA.eligibilityQuestions;
+  list.innerHTML = qList.map(function(item) {
+    var copy = item[langCode] || item.en;
+    var ans = donorAnswers[item.id];
+    return '<div class="q-item">' +
+      '<div class="q-title"><span>🩸</span><span>' + copy.q + '</span></div>' +
+      '<div class="q-desc">' + copy.desc + '</div>' +
+      '<div class="q-btns">' +
+        '<button class="q-btn' + (ans === "yes" ? " sel-yes" : "") + '" data-qans="yes" data-qid="' + item.id + '">✓ Yes</button>' +
+        '<button class="q-btn' + (ans === "no" ? " sel-no" : "") + '" data-qans="no" data-qid="' + item.id + '">✕ No</button>' +
+      '</div>' +
+    '</div>';
+  }).join("");
+
+  updateEligibilityResult();
+}
+
+// Evaluate Donor Eligibility
+function updateEligibilityResult() {
+  var qList = MOCKED_DATA.eligibilityQuestions;
+  var answeredCount = Object.keys(donorAnswers).length;
+  var resCard = $("#eligResultCard");
+  var title = $("#eligResultTitle");
+  var sub = $("#eligResultSub");
+  var icon = $("#eligResultIcon");
+  var reasonsList = $("#eligReasonsList");
+
+  if (answeredCount < qList.length) {
+    icon.textContent = "🤔";
+    title.textContent = "Answer all 6 questions (" + answeredCount + "/6 completed)";
+    sub.textContent = "Select Yes or No for each condition to see your result.";
+    resCard.style.borderColor = "var(--line)";
+    resCard.style.background = "var(--card)";
+    reasonsList.innerHTML = "";
+    return;
+  }
+
+  // Deferral rules check:
+  // age must be yes, weight yes, hb yes, health yes, interval yes, tattoo must be NO
+  var reasons = [];
+  if (donorAnswers.age !== "yes") reasons.push("Age requirement: Must be between 18 and 65 years old.");
+  if (donorAnswers.weight !== "yes") reasons.push("Weight requirement: Must weigh at least 45 kg (whole blood) or 50 kg (platelets).");
+  if (donorAnswers.hb !== "yes") reasons.push("Hemoglobin requirement: Must be at least 12.5 g/dL.");
+  if (donorAnswers.health !== "yes") reasons.push("General health: Must be free of active infections, cold, or fever today.");
+  if (donorAnswers.interval !== "yes") reasons.push("Recovery interval: Must wait 90 days (men) or 120 days (women) after last donation.");
+  if (donorAnswers.tattoo === "yes") reasons.push("Tattoo/Piercing: Must wait 6 months following any tattoo or piercing procedure.");
+
+  if (reasons.length === 0) {
+    icon.textContent = "🎉";
+    title.textContent = "You are likely eligible to donate!";
+    sub.textContent = "You meet all preliminary national voluntary blood donation criteria.";
+    resCard.style.borderColor = "var(--teal)";
+    resCard.style.background = "var(--mint)";
+    reasonsList.innerHTML = '<span class="pill g">✓ Cleared for Blood Bank Screening</span><p style="margin:8px 0 0;color:var(--teal)">*Subject to standard on-site physical check by blood bank medical officer.</p>';
+  } else {
+    icon.textContent = "⏳";
+    title.textContent = "Temporary Deferral Recommended";
+    sub.textContent = "Based on safety guidelines, you should temporarily postpone donation:";
+    resCard.style.borderColor = "var(--cri)";
+    resCard.style.background = "var(--pink)";
+    reasonsList.innerHTML = '<ul style="padding-left:18px;margin:8px 0;color:var(--cri)">' +
+      reasons.map(function(r) { return '<li>' + r + '</li>'; }).join("") +
+    '</ul><small style="color:var(--mut)">*Placeholder rules — to be confirmed with Blood Warriors medical team & blood bank screening.</small>';
+  }
+}
+
+// Next Donation Date Calculator Logic
+function calculateNextDonationDate() {
+  var input = $("#lastDonDate");
+  if (!input || !input.value) return;
+
+  var lastDate = new Date(input.value);
+  var intervalDays = (userGender === "female") ? 120 : 90;
+  var nextDate = new Date(lastDate.getTime() + intervalDays * 24 * 60 * 60 * 1000);
+  var today = new Date();
+
+  var options = { weekday: "long", year: "numeric", month: "long", day: "numeric" };
+  var formatted = nextDate.toLocaleDateString("en-IN", options);
+
+  if (nextDate <= today) {
+    $("#calcResDate").textContent = "You are eligible to donate today!";
+    $("#calcResDesc").textContent = "Your " + intervalDays + "-day recovery period is complete. Thalassemia units are in regular need of blood.";
+    $("#calcResultCard").style.borderColor = "var(--teal)";
+  } else {
+    var diffDays = Math.ceil((nextDate - today) / (1000 * 60 * 60 * 24));
+    $("#calcResDate").textContent = "Eligible on " + formatted;
+    $("#calcResDesc").textContent = "In " + diffDays + " days. Your body needs this duration to replenish iron and red cells safely.";
+    $("#calcResultCard").style.borderColor = "var(--mar)";
+  }
+}
+
+var URGENCY_STYLE = {
+  Critical: ["cri", "🚨 CRITICAL"],
+  High: ["cri", "⚠ HIGH"],
+  Normal: ["g", "🟡 SCHEDULED"]
+};
+
+function activeFilter(kind) {
+  var chip = $(kind === "bgroup" ? "#bloodFilters .filter-chip.active" : "#cityFilters .filter-chip.active");
+  return chip ? chip.dataset[kind] : "all";
+}
+
+function telHref() {
+  return "tel:" + (contact ? contact.phone.replace(/[^\d+]/g, "") : "+918000012345");
+}
+
+// Load anonymous blood requests (GET /api/blood-requests) and build filter chips
+function loadRequests() {
+  $("#requestsList").innerHTML = '<p style="color:var(--mut)">' + esc(UI().loadingRequests) + "</p>";
+  api("/api/blood-requests").then(function(data) {
+    bloodRequests = data.requests;
+    var unique = function(key) {
+      return bloodRequests.map(function(r) { return r[key]; })
+        .filter(function(v, i, all) { return all.indexOf(v) === i; }).sort();
+    };
+    $("#bloodFilters").innerHTML = '<button class="filter-chip active" data-bgroup="all">All Groups</button>' +
+      unique("blood_group").map(function(g) {
+        return '<button class="filter-chip" data-bgroup="' + esc(g) + '">' + esc(g) + "</button>";
+      }).join("");
+    $("#cityFilters").innerHTML = '<button class="filter-chip active" data-city="all">All States</button>' +
+      unique("state").map(function(s) {
+        return '<button class="filter-chip" data-city="' + esc(s) + '">' + esc(s) + "</button>";
+      }).join("");
+    renderRequests("all", "all");
+  }).catch(function(err) {
+    $("#requestsList").innerHTML = '<div class="card" style="text-align:center;color:var(--mut)">' + esc(err.message) + "</div>";
+  });
+}
+
+function renderRequests(filterGroup, filterState) {
+  var list = $("#requestsList");
+  if (!list || !bloodRequests.length) return;
+  var t = UI();
+
+  var reqs = bloodRequests.filter(function(r) {
+    return (filterGroup === "all" || r.blood_group === filterGroup) &&
+      (filterState === "all" || r.state === filterState);
+  });
+
+  if (reqs.length === 0) {
+    list.innerHTML = '<div class="card" style="text-align:center;padding:28px 16px">' +
+      '<span style="font-size:32px">🛡</span>' +
+      '<p style="color:var(--mut);margin:8px 0">' + esc(t.noRequests) + "</p>" +
+      '<button class="chip" id="btnResetFilters">' + esc(t.showAll) + "</button>" +
+    "</div>";
+    return;
+  }
+
+  var neededBy = function(iso) {
+    var d = parseDate(iso);
+    return d ? d.toLocaleDateString(LANGS_DEF[lang][4], { weekday: "short", day: "numeric", month: "short" }) : iso;
+  };
+
+  list.innerHTML = reqs.map(function(r) {
+    var style = URGENCY_STYLE[r.urgency] || ["g", esc(r.urgency)];
+    return '<div class="req-card">' +
+      '<div class="req-header">' +
+        '<span class="req-group">' + esc(r.blood_group) + "</span>" +
+        '<span class="pill ' + style[0] + '">' + style[1] + "</span>" +
+      "</div>" +
+      '<b style="font-size:17px;display:block">' + esc(r.hospital) + "</b>" +
+      '<p style="color:var(--mut);font-size:13px;margin:4px 0 8px">📍 ' + esc(r.city) + ", " + esc(r.state) +
+        " &nbsp;•&nbsp; ⏰ " + esc(t.neededBy) + " " + esc(neededBy(r.required_by)) + "</p>" +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;flex-wrap:wrap;gap:8px">' +
+        '<span class="pill">' + esc(r.units) + " " + esc(t.units) + " • " + esc(r.component) + "</span>" +
+        '<a class="cta" href="' + telHref() + '" style="width:auto;padding:8px 16px;margin:0;font-size:14px;text-decoration:none">Express Interest →</a>' +
+      "</div>" +
+    "</div>";
+  }).join("");
+}
+
+/* =========================================================================
+   EVENT LISTENERS & BINDINGS
+   ========================================================================= */
+document.addEventListener("DOMContentLoaded", function() {
+  // Load saved language
+  var savedLang = parseInt(storageGet("ea_lang", 0), 10);
+  if (!isNaN(savedLang) && savedLang >= 0 && savedLang <= 2) {
+    lang = savedLang;
+  }
+
+  // Set default last donation date to 60 days ago for realistic demo
+  var d = new Date();
+  d.setDate(d.getDate() - 60);
+  var dateStr = d.toISOString().split("T")[0];
+  if ($("#lastDonDate")) $("#lastDonDate").value = dateStr;
+
+  // Initialize UI with translations
+  setLanguage(lang);
+  calculateNextDonationDate();
+  loadRequests();
+
+  // Real helpline number from the backend (GET /api/contact) on every call link
+  api("/api/contact").then(function(data) {
+    contact = data;
+    $$('a[href^="tel:"]').forEach(function(a) { a.href = telHref(); });
+  }).catch(function() {});
+
+  // Global delegation
+  document.addEventListener("click", function(e) {
+    var t = e.target.closest("[data-go], [data-lang], [data-mode], [data-step], [data-fb], [data-src], [data-tab], [data-bgroup], [data-city], [data-qans], .q");
+    if (!t) return;
+
+    // Language selection
+    if (t.dataset.lang !== undefined) {
+      setLanguage(+t.dataset.lang);
+      return;
+    }
+
+    // Source sentence jump
+    if (t.dataset.src) {
+      jumpToSource(t.dataset.src);
+      return;
+    }
+
+    // Mode toggle (Explain vs Ask)
+    if (t.dataset.mode) {
+      mode = t.dataset.mode;
+      $$(".mode").forEach(function(b) { b.classList.toggle("sel", b === t); });
+      var trans = I18N[langCode] || I18N.en;
+      $("#go").textContent = (mode === "ask") ? trans.goAsk : trans.goExplain;
+      return;
+    }
+
+    // Step checklist toggle
+    if (t.dataset.step !== undefined) {
+      var i = +t.dataset.step;
+      var k = done.indexOf(i);
+      if (k > -1) done.splice(k, 1);
+      else done.push(i);
+      renderSteps();
+      return;
+    }
+
+    // Feedback rating
+    if (t.dataset.fb) {
+      $$("[data-fb]").forEach(function(b) {
+        b.classList.toggle("sel", b.dataset.fb === t.dataset.fb && b.classList.contains("fb"));
+      });
+      toast(t.dataset.fb === "yes" ? "Thanks for your feedback!" : "We'll connect you with a volunteer buddy.");
+      if (cur === 3 || cur === "3") go(5);
+      return;
+    }
+
+    // Quick question insertion
+    if (t.classList.contains("q")) {
+      var x = $("#txt");
+      x.value = (x.value ? x.value + "\n" : "") + t.dataset.q;
+      count();
+      x.focus();
+      return;
+    }
+
+    // Guide tabs (Before / During / After)
+    if (t.dataset.tab) {
+      $$(".tab").forEach(function(tab) { tab.classList.toggle("active", tab === t); });
+      $$(".tab-pane").forEach(function(pane) {
+        pane.classList.toggle("hide", pane.id !== "pane-" + t.dataset.tab);
+      });
+      return;
+    }
+
+    // Request filter: Blood group
+    if (t.dataset.bgroup) {
+      $$("#bloodFilters .filter-chip").forEach(function(c) { c.classList.toggle("active", c === t); });
+      var activeCity = $("#cityFilters .filter-chip.active").dataset.city;
+      renderRequests(t.dataset.bgroup, activeCity);
+      return;
+    }
+
+    // Request filter: City
+    if (t.dataset.city) {
+      $$("#cityFilters .filter-chip").forEach(function(c) { c.classList.toggle("active", c === t); });
+      var activeGroup = $("#bloodFilters .filter-chip.active").dataset.bgroup;
+      renderRequests(activeGroup, t.dataset.city);
+      return;
+    }
+
+    // Eligibility questionnaire answers
+    if (t.dataset.qans) {
+      var qid = t.dataset.qid;
+      var ans = t.dataset.qans;
+      donorAnswers[qid] = ans;
+      var parent = t.closest(".q-btns");
+      if (parent) {
+        $$(".q-btn", parent).forEach(function(btn) {
+          btn.classList.remove("sel-yes", "sel-no");
+        });
+        t.classList.add(ans === "yes" ? "sel-yes" : "sel-no");
+      }
+      updateEligibilityResult();
+      return;
+    }
+
+    // Screen navigation
+    if (t.dataset.go) {
+      go(t.dataset.go);
+    }
+  });
+
+  // Role card selection (Screen 1b)
+  $("#roleCardPatient").onclick = function() {
+    role = "patient";
+    $("#roleCardPatient").classList.add("sel");
+    $("#roleCardPatient").setAttribute("aria-pressed", "true");
+    $(".r", $("#roleCardPatient")).textContent = "✓";
+    $("#roleCardDonor").classList.remove("sel");
+    $("#roleCardDonor").setAttribute("aria-pressed", "false");
+    $(".r", $("#roleCardDonor")).textContent = "";
+  };
+
+  $("#roleCardDonor").onclick = function() {
+    role = "donor";
+    $("#roleCardDonor").classList.add("sel");
+    $("#roleCardDonor").setAttribute("aria-pressed", "true");
+    $(".r", $("#roleCardDonor")).textContent = "✓";
+    $("#roleCardPatient").classList.remove("sel");
+    $("#roleCardPatient").setAttribute("aria-pressed", "false");
+    $(".r", $("#roleCardPatient")).textContent = "";
+  };
+
+  $("#btnConfirmRole").onclick = function() {
+    if (role === "donor") {
+      go("d-home");
+    } else {
+      go(2);
+    }
+  };
+
+  $("#btnSwitchToPatientTop").onclick = function() {
+    role = "patient";
+    go(2);
+    toast("Switched to Patient & Caregiver mode");
+  };
+
+  // Header role switch button
+  $("#btnRoleSwitch").onclick = function() {
+    if (role === "patient") {
+      role = "donor";
+      go("d-home");
+      toast("Switched to Blood Donor mode");
+    } else {
+      role = "patient";
+      go(2);
+      toast("Switched to Patient & Caregiver mode");
+    }
+  };
+
+  // Sample notice loader
+  $("#sample").onclick = function() {
+    var sample = MOCKED_DATA.sampleNotices[langCode] || MOCKED_DATA.sampleNotices.en;
+    $("#txt").value = sample;
+    count();
+    toast("Loaded sample transfusion circular");
+  };
+
+  // Clear text
+  $("#clear").onclick = function() {
+    $("#txt").value = "";
+    count();
+    $("#txt").focus();
+    toast("Text cleared");
+  };
+
+  // Textarea input
+  $("#txt").oninput = count;
+
+  // Primary action button (Screen 2): Explain -> /api/explain-structured,
+  // Ask -> /api/platform-ask (answers from the Blood Warriors knowledge base)
+  $("#go").onclick = function() {
+    var btn = this;
+    var val = $("#txt").value.trim();
+    if (!val) {
+      toast("Please add a notice or write a question first");
+      $("#txt").focus();
+      return;
+    }
+
+    // Safety check: questions about medicines or symptoms go to "I'm not sure".
+    // Only for questions — pasted notices often mention doses or medicines.
+    if (mode === "ask" && checkSymptomOrMedication(val)) {
+      go("s-notsure");
+      return;
+    }
+
+    var label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = UI().working;
+
+    var request = (mode === "ask")
+      ? postJSON("/api/platform-ask", { role: "patient", question: val, language: langCode })
+      : postJSON("/api/explain-structured", { text: val, language: langCode });
+
+    request.then(function(data) {
+      endSession();
+      result = {
+        mode: mode,
+        text: val,
+        sessionId: data.session_id,
+        explanation: data.explanation,
+        answer: data.answer,
+        sources: data.sources || []
+      };
+      done = [];
+      $("#chatLog").innerHTML = "";
+      renderResult();
+      go(3);
+    }).catch(function(err) {
+      toast(err.message);
+    }).then(function() {
+      btn.disabled = false;
+      btn.textContent = label;
+    });
+  };
+
+  // Follow-up question about the current result (POST /api/chat)
+  $("#chatSend").onclick = function() {
+    var input = $("#chatInput");
+    var question = input.value.trim();
+    if (!question || chatBusy || !result) return;
+    var t = UI();
+    var log = $("#chatLog");
+    var bubble = function(who, html, bg) {
+      return '<div style="background:' + bg + ';border-radius:12px;padding:8px 12px;margin:8px 0">' +
+        '<small style="color:var(--mut);font-weight:700">' + esc(who) + "</small>" + html + "</div>";
+    };
+
+    chatBusy = true;
+    this.disabled = true;
+    this.textContent = t.working;
+    log.insertAdjacentHTML("beforeend", bubble(t.you, '<p style="margin:4px 0 0">' + esc(question) + "</p>", "var(--pink)"));
+    input.value = "";
+
+    var btn = this;
+    postJSON("/api/chat", { session_id: result.sessionId, message: question, language: langCode }).then(function(data) {
+      var sources = (data.sources && data.sources.length) ? renderSources(data.sources) : "";
+      log.insertAdjacentHTML("beforeend", bubble(t.assistant, md(data.answer) + sources, "var(--blue)"));
+    }).catch(function(err) {
+      log.insertAdjacentHTML("beforeend", bubble(t.assistant, '<p style="margin:4px 0 0;color:var(--cri)">' + esc(err.message) + "</p>", "var(--blue)"));
+    }).then(function() {
+      chatBusy = false;
+      btn.disabled = false;
+      btn.textContent = t.chatSend;
+    });
+  };
+
+  // Restart explanation
+  $("#restart").onclick = function() {
+    endSession();
+    result = null;
+    $("#txt").value = "";
+    count();
+    done = [];
+    $("#chatLog").innerHTML = "";
+    $$("[data-fb]").forEach(function(b) { b.classList.remove("sel"); });
+    go(2);
+  };
+
+  // Drop the server-side session (and the document text in it) when leaving
+  window.addEventListener("pagehide", endSession);
+
+  // Copy verbatim source text
+  $("#copy").onclick = function() {
+    var t = result ? result.text : "";
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(
+      function() { toast("Copied original hospital text to clipboard"); },
+      function() { toast("Copy not available"); }
+    );
+  };
+
+  // Speech synthesis (Read Aloud)
+  $("#listen").onclick = function() {
+    if (!window.speechSynthesis) {
+      toast("Audio reading not supported on this device/browser");
+      return;
+    }
+    if (speechSynthesis.speaking) {
+      speechSynthesis.cancel();
+      toast("Speech stopped");
+      return;
+    }
+    var textToRead = $("#sumTxt").innerText + ". " + $("#warnTxt").innerText;
+    var u = new SpeechSynthesisUtterance(textToRead);
+    u.lang = LANGS_DEF[lang][4]; // "en-IN", "hi-IN", "te-IN"
+    speechSynthesis.speak(u);
+    toast("Reading aloud in " + LANGS_DEF[lang][0] + "…");
+  };
+
+  // Voice Input (Mic)
+  $("#btnMic").onclick = initSpeechInput;
+
+  // Scan / Upload Document
+  $("#btnScan").onclick = function() {
+    $("#scanInput").click();
+  };
+  $("#scanInput").onchange = function() {
+    if (this.files && this.files[0]) scanDocument(this.files[0]);
+  };
+  $("#btnCloseScanModal").onclick = function() {
+    $("#scanModal").classList.add("hide");
+  };
+
+  // Dates as Actions: each dated key point can go to the calendar. The .ics
+  // carries an alarm, so "Remind me" is the same event marked as done.
+  $("#points").addEventListener("click", function(e) {
+    var btn = e.target.closest("[data-cal], [data-remind]");
+    if (!btn || !result) return;
+    var p = result.explanation.key_points[+(btn.dataset.cal || btn.dataset.remind)];
+    var when = parseDate(p.date);
+    generateCalendarEvent("Blood Warriors: " + p.label, p.value, "", when);
+    if (btn.dataset.remind !== undefined) {
+      btn.classList.add("done");
+      btn.innerHTML = "✓ <span>" + esc(UI().remindSet) + "</span>";
+    }
+  });
+
+  // Calendar for donor
+  $("#btnCalDonor").onclick = function() {
+    generateCalendarEvent(
+      "Blood Warriors: Eligible for Blood Donation",
+      "You are eligible to donate whole blood for thalassemia transfusion units.",
+      "Blood Warriors Regional Transfusion Unit"
+    );
+  };
+  $("#btnRemindDonor").onclick = function() {
+    this.classList.add("done");
+    this.innerHTML = "✓ <span>Reminder Set</span>";
+    toast("Reminder set! You will be notified on your eligible date.");
+  };
+
+  // Donor gender toggle
+  $("#btnGenderMale").onclick = function() {
+    userGender = "male";
+    $("#btnGenderMale").style.borderColor = "var(--mar)";
+    $("#btnGenderMale").style.background = "var(--pink)";
+    $("#btnGenderFemale").style.borderColor = "var(--line)";
+    $("#btnGenderFemale").style.background = "var(--card)";
+    calculateNextDonationDate();
+  };
+  $("#btnGenderFemale").onclick = function() {
+    userGender = "female";
+    $("#btnGenderFemale").style.borderColor = "var(--mar)";
+    $("#btnGenderFemale").style.background = "var(--pink)";
+    $("#btnGenderMale").style.borderColor = "var(--line)";
+    $("#btnGenderMale").style.background = "var(--card)";
+    calculateNextDonationDate();
+  };
+  $("#lastDonDate").onchange = calculateNextDonationDate;
+
+  // Accessibility modal controls
+  $("#btnA11y").onclick = function() {
+    $("#a11yModal").classList.remove("hide");
+  };
+  $("#btnCloseA11y").onclick = function() {
+    $("#a11yModal").classList.add("hide");
+  };
+  $("#btnDoneA11y").onclick = function() {
+    $("#a11yModal").classList.add("hide");
+  };
+
+  // Large text toggle
+  var isLarge = false;
+  $("#toggleLargeText").onclick = function() {
+    isLarge = !isLarge;
+    document.documentElement.classList.toggle("large-text", isLarge);
+    this.textContent = isLarge ? "A+ Large (ON)" : "A+ Normal";
+    this.classList.toggle("active-recording", isLarge);
+    toast("Text size: " + (isLarge ? "Large" : "Normal"));
+  };
+
+  // High contrast toggle
+  var isHighContrast = false;
+  $("#toggleContrast").onclick = function() {
+    isHighContrast = !isHighContrast;
+    document.documentElement.classList.toggle("high-contrast", isHighContrast);
+    this.textContent = isHighContrast ? "ON" : "Off";
+    toast("High contrast: " + (isHighContrast ? "ON" : "OFF"));
+  };
+
+  // Dark/Light theme toggle
+  var isDark = false;
+  $("#toggleTheme").onclick = function() {
+    isDark = !isDark;
+    document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
+    this.textContent = isDark ? "☀️ Light" : "🌙 Dark";
+    toast("Theme set to " + (isDark ? "Dark" : "Light"));
+  };
+
+  // Quick switch role inside accessibility modal
+  $("#btnQuickSwitchRole").onclick = function() {
+    role = (role === "patient") ? "donor" : "patient";
+    $("#a11yModal").classList.add("hide");
+    if (role === "donor") go("d-home");
+    else go(2);
+    toast("Role switched to " + (role === "donor" ? "Blood Donor" : "Patient / Caregiver"));
+  };
+
+  // Reset filters
+  document.addEventListener("click", function(e) {
+    if (e.target.id === "btnResetFilters") {
+      $$("#bloodFilters .filter-chip").forEach(function(c, i) { c.classList.toggle("active", i === 0); });
+      $$("#cityFilters .filter-chip").forEach(function(c, i) { c.classList.toggle("active", i === 0); });
+      renderRequests("all", "all");
+    }
+  });
+
+  // WhatsApp Helpline mock trigger
+  if ($("#btnNotSureWhatsApp")) {
+    $("#btnNotSureWhatsApp").onclick = function() {
+      toast("Blood Warriors helpline: " + (contact ? contact.phone : "+91 80000 12345"));
+    };
+  }
+});
+</script>
+</body>
+</html>

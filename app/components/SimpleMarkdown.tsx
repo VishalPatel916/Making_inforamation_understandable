@@ -1,19 +1,37 @@
 import type { ReactNode } from "react";
 
 // Renders the small Markdown subset Gemini uses (headings, bullet and numbered
-// lists, **bold**) so answers read as clear sections instead of raw symbols.
+// lists — including indented sub-lists — and **bold**) so answers read as clear
+// sections instead of raw symbols.
+
+interface ListItem {
+  text: string;
+  children: ListBlock[];
+}
+
+interface ListBlock {
+  kind: "list";
+  ordered: boolean;
+  items: ListItem[];
+}
 
 type Block =
   | { kind: "heading"; level: number; text: string }
-  | { kind: "ul"; items: string[] }
-  | { kind: "ol"; items: string[] }
+  | ListBlock
   | { kind: "p"; lines: string[] };
+
+function indentOf(rawLine: string): number {
+  return (rawLine.match(/^\s*/)?.[0] ?? "").replace(/\t/g, "    ").length;
+}
 
 function parseBlocks(markdown: string): Block[] {
   const blocks: Block[] = [];
+  // Open lists from outermost to innermost, with the indent they started at.
+  let stack: { indent: number; list: ListBlock }[] = [];
 
   for (const rawLine of markdown.split("\n")) {
     const line = rawLine.trim();
+    const indent = indentOf(rawLine);
     const last = blocks[blocks.length - 1];
 
     if (!line) {
@@ -24,24 +42,59 @@ function parseBlocks(markdown: string): Block[] {
 
     const heading = line.match(/^(#{1,4})\s+(.*)$/);
     if (heading) {
+      stack = [];
       blocks.push({ kind: "heading", level: heading[1].length, text: heading[2] });
       continue;
     }
 
     const bullet = line.match(/^[-*•]\s+(.*)$/);
-    if (bullet) {
-      if (last?.kind === "ul") last.items.push(bullet[1]);
-      else blocks.push({ kind: "ul", items: [bullet[1]] });
-      continue;
-    }
-
     const numbered = line.match(/^\d+[.)]\s+(.*)$/);
-    if (numbered) {
-      if (last?.kind === "ol") last.items.push(numbered[1]);
-      else blocks.push({ kind: "ol", items: [numbered[1]] });
+    const listMatch = bullet ?? numbered;
+
+    if (listMatch) {
+      const ordered = !bullet;
+      const item: ListItem = { text: listMatch[1], children: [] };
+
+      // Close lists that are indented deeper than this item.
+      while (stack.length > 0 && stack[stack.length - 1].indent > indent) {
+        stack.pop();
+      }
+
+      const top = stack[stack.length - 1];
+
+      if (top && top.indent === indent && top.list.ordered === ordered) {
+        top.list.items.push(item);
+        continue;
+      }
+
+      const list: ListBlock = { kind: "list", ordered, items: [item] };
+
+      if (top && top.indent === indent) {
+        // Same level but bullet/number style changed: start a sibling list.
+        stack.pop();
+      }
+
+      const parent = stack[stack.length - 1];
+      if (parent && parent.indent < indent) {
+        parent.list.items[parent.list.items.length - 1].children.push(list);
+      } else {
+        stack = [];
+        blocks.push(list);
+      }
+
+      stack.push({ indent, list });
       continue;
     }
 
+    // An indented plain line under a list item continues that item.
+    const top = stack[stack.length - 1];
+    if (top && indent > 0) {
+      const lastItem = top.list.items[top.list.items.length - 1];
+      lastItem.text += ` ${line}`;
+      continue;
+    }
+
+    stack = [];
     if (last?.kind === "p") last.lines.push(line);
     else blocks.push({ kind: "p", lines: [line] });
   }
@@ -58,6 +111,27 @@ function renderInline(text: string): ReactNode[] {
     ) : (
       part
     ),
+  );
+}
+
+function renderList(list: ListBlock, key: number, depth = 0): ReactNode {
+  const items = list.items.map((item, j) => (
+    <li key={j}>
+      {renderInline(item.text)}
+      {item.children.map((child, k) => renderList(child, k, depth + 1))}
+    </li>
+  ));
+
+  const spacing = depth === 0 ? "space-y-1.5 pl-6" : "mt-1.5 space-y-1 pl-6";
+
+  return list.ordered ? (
+    <ol key={key} className={`list-decimal ${spacing}`}>
+      {items}
+    </ol>
+  ) : (
+    <ul key={key} className={`${depth === 0 ? "list-disc" : "list-[circle]"} ${spacing}`}>
+      {items}
+    </ul>
   );
 }
 
@@ -81,22 +155,8 @@ export default function SimpleMarkdown({ text }: { text: string }) {
                 {renderInline(block.text)}
               </h4>
             );
-          case "ul":
-            return (
-              <ul key={i} className="list-disc space-y-1.5 pl-6">
-                {block.items.map((item, j) => (
-                  <li key={j}>{renderInline(item)}</li>
-                ))}
-              </ul>
-            );
-          case "ol":
-            return (
-              <ol key={i} className="list-decimal space-y-1.5 pl-6">
-                {block.items.map((item, j) => (
-                  <li key={j}>{renderInline(item)}</li>
-                ))}
-              </ol>
-            );
+          case "list":
+            return renderList(block, i);
           case "p":
             return <p key={i}>{renderInline(block.lines.join(" "))}</p>;
         }

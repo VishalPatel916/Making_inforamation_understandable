@@ -1,0 +1,218 @@
+[
+  {
+    "file": "thalassaemia-international-federation.md",
+    "title": "Thalassaemia International Federation (TIF)",
+    "source_url": "https://www.thalassemicsindia.org/tif.php",
+    "source_type": "web page",
+    "roles": [
+      "patient"
+    ],
+    "area": "organisation",
+    "words": 144
+  },
+  {
+    "file": "home.md",
+    "title": "Thalassemics India — Home",
+    "source_url": "https://www.thalassemicsindia.org/",
+    "source_type": "web page",
+    "roles": [
+      "patient",
+      "donor"
+    ],
+    "area": "organisation",
+    "words": 389
+  },
+  {
+    "file": "about-thalassemics-india.md",
+    "title": "About Thalassemics India",
+    "source_url": "https://www.thalassemicsindia.org/about.php",
+    "source_type": "web page",
+    "roles": [
+      "patient",
+      "donor"
+    ],
+    "area": "organisation",
+    "words": 422
+  },
+  {
+    "file": "support-projects.md",
+    "title": "Thalassemia Support Projects in India",
+    "source_url": "https://www.thalassemicsindia.org/projects.php",
+    "source_type": "web page",
+    "roles": [
+      "patient"
+    ],
+    "area": "healthcare",
+    "words": 315
+  },
+  {
+    "file": "patient-advocacy-group-tpag.md",
+    "title": "Thalassemia Patient Advocacy Group (TPAG)",
+    "source_url": "https://www.thalassemicsindia.org/tpag.php",
+    "source_type": "web page",
+    "roles": [
+      "patient"
+    ],
+    "area": "organisation",
+    "words": 115
+  },
+  {
+    "file": "understanding-thalassemia.md",
+    "title": "Thalassemia: Types, Treatment & Management",
+    "source_url": "https://www.thalassemicsindia.org/understanding.php",
+    "source_type": "web page",
+    "roles": [
+      "patient"
+    ],
+    "area": "healthcare",
+    "words": 518
+  },
+  {
+    "file": "benefits-and-privileges.md",
+    "title": "Benefits & Privileges for Thalassemia Patients",
+    "source_url": "https://www.thalassemicsindia.org/links.php",
+    "source_type": "web page",
+    "roles": [
+      "patient"
+    ],
+    "area": "government-services",
+    "words": 52
+  },
+  {
+    "file": "get-involved-donate-volunteer.md",
+    "title": "Get Involved: Donate, Volunteer, Organise Blood Donation Camps",
+    "source_url": "https://www.thalassemicsindia.org/get-involved.php",
+    "source_type": "web page",
+    "roles": [
+      "donor",
+      "patient"
+    ],
+    "area": "blood-donation",
+    "words": 283
+  },
+  {
+    "file": "media.md",
+    "title": "Thalassemics India in the Media",
+    "source_url": "https://www.thalassemicsindia.org/media.php",
+    "source_type": "web page",
+    "roles": [
+      "patient",
+      "donor"
+    ],
+    "area": "news",
+    "words": 64
+  },
+  {
+    "file": "blogs-index.md",
+    "title": "Thalassemics India Blogs",
+    "source_url": "https://www.thalassemicsindia.org/blogs.php",
+    "source_type": "web page",
+    "roles": [
+      "patient"
+    ],
+    "area": "news",
+    "words": 193
+  },
+  {
+    "file": "news-empowering-thal-warriors.md",
+    "title": "Empowering Thal Warriors",
+    "source_url": "https://www.thalassemicsindia.org/news-detail.php?slug=empowering-thal-warriors",
+    "source_type": "web page",
+    "roles": [
+      "patient"
+    ],
+    "area": "news",
+    "words": 185
+  },
+  {
+    "file": "news-fundraising-carnival.md",
+    "title": "Thalassemia Fundraising Carnival",
+    "source_url": "https://www.thalassemicsindia.org/news-detail.php?slug=fundraising-carnival",
+    "source_type": "web page",
+    "roles": [
+      "patient",
+      "donor"
+    ],
+    "area": "news",
+    "words": 102
+  },
+  {
+    "file": "news-impactful-collaborations.md",
+    "title": "Thalassemia Care Collaborations",
+    "source_url": "https://www.thalassemicsindia.org/news-detail.php?slug=impactful-collaborations",
+    "source_type": "web page",
+    "roles": [
+      "patient"
+    ],
+    "area": "news",
+    "words": 139
+  },
+  {
+    "file": "news-index.md",
+    "title": "Thalassemics India News",
+    "source_url": "https://www.thalassemicsindia.org/news.php",
+    "source_type": "web page",
+    "roles": [
+      "patient",
+      "donor"
+    ],
+    "area": "news",
+    "words": 140
+  },
+  {
+    "file": "blog-health-ministry-awareness-posters.md",
+    "title": "Thalassemia Awareness & Screening Posters",
+    "source_url": "https://www.thalassemicsindia.org/blog.php?slug=health-ministry-releases-awareness-posters-to-strengthen-thalassemia",
+    "source_type": "web page",
+    "roles": [
+      "patient"
+    ],
+    "area": "healthcare",
+    "words": 323
+  },
+  {
+    "file": "blog-girl-who-refused-to-be-defined-by-her-blood.md",
+    "title": "Living with Thalassemia: Pooja Gupta's Story",
+    "source_url": "https://www.thalassemicsindia.org/blog.php?slug=The-girl-who-refused-to-be-defined-by-her-blood",
+    "source_type": "web page",
+    "roles": [
+      "patient"
+    ],
+    "area": "news",
+    "words": 763
+  },
+  {
+    "file": "blog-kunals-rally-against-thalassemia.md",
+    "title": "Kunal's Journey with Thalassemia",
+    "source_url": "https://www.thalassemicsindia.org/blog.php?slug=Smashing-through-adversity-kunals-rally-against-thalassemia",
+    "source_type": "web page",
+    "roles": [
+      "patient"
+    ],
+    "area": "news",
+    "words": 442
+  },
+  {
+    "file": "news-healthier-tomorrow-kolkata.md",
+    "title": "Thalassemia Care & Support in Kolkata",
+    "source_url": "https://www.thalassemicsindia.org/news-detail.php?slug=healthier-tomorrow-kolkata",
+    "source_type": "web page",
+    "roles": [
+      "patient"
+    ],
+    "area": "news",
+    "words": 81
+  },
+  {
+    "file": "contact-thalassemics-india.md",
+    "title": "Contact Thalassemics India",
+    "source_url": "https://www.thalassemicsindia.org/contact.php",
+    "source_type": "web page",
+    "roles": [
+      "patient",
+      "donor"
+    ],
+    "area": "organisation",
+    "words": 60
+  }
+]

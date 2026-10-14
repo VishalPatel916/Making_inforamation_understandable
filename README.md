@@ -25,6 +25,20 @@ Start the backend in one terminal:
 backend\.venv\Scripts\python -m uvicorn backend.main:app --reload --port 8000
 ```
 
+### Explain & Act UI
+
+The single-page UI in `explain-and-act.html` is served by the backend itself, so
+no second server is needed. With the backend running, open
+[http://127.0.0.1:8000/app](http://127.0.0.1:8000/app).
+
+It uses these endpoints: `/api/explain-structured` (Explain), `/api/platform-ask`
+(Ask a question), `/api/chat` (follow-up questions), `/api/extract-text` (scan or
+upload), `/api/contact` (helpline number) and `/api/blood-requests` (donor
+requests, read from `patient_side.csv` with patient names and phone numbers
+removed; set `BLOOD_REQUESTS_CSV` to use another file).
+
+### Next.js frontend
+
 Start the frontend in a second terminal:
 
 ```powershell

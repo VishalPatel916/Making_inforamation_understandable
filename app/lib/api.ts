@@ -81,11 +81,21 @@ export async function explainInformation(
 // Follow-up chat (FR-17 to FR-21)
 // ---------------------------------------------------------------------------
 
+// A platform source the answer cites as [n] (FR-27d); one source can cover several passage numbers.
+export interface Source {
+  ids: number[];
+  title: string;
+  source_name: string;
+  url: string;
+  page: number | null;
+}
+
 export interface ChatResponse {
   status: "success";
   answer: string;
   model: string;
   session_id: string;
+  sources?: Source[];
 }
 
 export async function sendChatMessage(
@@ -126,6 +136,7 @@ export interface PlatformAskResponse {
   has_document: boolean;
   role: string;
   topic: string;
+  sources: Source[];
 }
 
 export async function platformAsk(

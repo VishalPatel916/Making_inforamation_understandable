@@ -1,0 +1,8 @@
+{
+  "built_at": "2026-10-14T16:47:53",
+  "documents": 35,
+  "passages": 1765,
+  "embedding_model": "gemini-embedding-001",
+  "embedding_dims": 768,
+  "embedded_passages": 880
+}

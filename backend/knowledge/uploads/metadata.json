@@ -1,0 +1,70 @@
+{
+  "_help": "Optional details for files in this folder, keyed by file name. Missing fields use defaults: title = file name, roles = [patient, donor], area = general, source_name = 'Uploaded document'. ocr_lang is a Tesseract language list (default eng+hin).",
+
+  "untitled - NHM-1.pdf": {
+    "slug": "nhm-guidelines-hemoglobinopathies",
+    "title": "NHM Guidelines for Prevention and Control of Hemoglobinopathies in India",
+    "source_name": "National Health Mission, MoHFW (via Thalassemics India)",
+    "source_url": "https://www.thalassemicsindia.org/pdf/NHM-1.pdf",
+    "roles": ["patient"],
+    "area": "healthcare"
+  },
+  "Layout 1 - ThalManagement_Sep2025.pdf": {
+    "slug": "tif-guidelines-management-tdt-2025",
+    "title": "TIF Guidelines for the Management of Transfusion-Dependent β-Thalassaemia (TDT), 5th Edition, 2025",
+    "source_name": "Thalassaemia International Federation (via Thalassemics India)",
+    "source_url": "https://www.thalassemicsindia.org/pdf/ThalManagement_Sep2025.pdf",
+    "roles": ["patient"],
+    "area": "healthcare"
+  },
+  "IAP_PHO_Thalassemia_Guidelines.pdf": {
+    "slug": "iap-pho-thalassemia-guidelines-2023",
+    "title": "Evidence-based IAP-PHO Guidelines for the Diagnosis and Management of Thalassemia (2023)",
+    "source_name": "Indian Academy of Pediatrics, PHO Chapter (via Thalassemics India)",
+    "source_url": "https://www.thalassemicsindia.org/pdf/links/IAP_PHO_Thalassemia_Guidelines.pdf",
+    "roles": ["patient"],
+    "area": "healthcare"
+  },
+  "Microsoft Word - Cancer Thalassemia Heart patients concession form new - Railway-concession1.pdf": {
+    "slug": "railway-concession-form",
+    "title": "Railway Concession Certificate for Thalassemia and Other Patients",
+    "source_name": "Indian Railways form (via Thalassemics India)",
+    "source_url": "https://www.thalassemicsindia.org/pdf/links/Railway-concession1.pdf",
+    "roles": ["patient"],
+    "area": "government-services"
+  },
+  "Revised-Guidelines-2022.pdf": {
+    "slug": "nbtc-blood-processing-charges-2022",
+    "title": "NBTC Revised Guidelines 2022 for Recovery of Processing Charges for Blood and Blood Components",
+    "source_name": "National Blood Transfusion Council, MoHFW (via Thalassemics India)",
+    "source_url": "https://www.thalassemicsindia.org/pdf/links/Revised-Guidelines-2022.pdf",
+    "roles": ["patient", "donor"],
+    "area": "blood-donation",
+    "note": "Scanned PDF; text produced with OCR and may contain recognition errors. Check numbers against the source."
+  },
+  "Exemption.pdf": {
+    "slug": "dopt-transfer-exemption-caregivers-2018",
+    "title": "DoPT Office Memorandum (2018): Exemption from Routine Transfer for Caregivers of Persons with Disability",
+    "source_name": "Department of Personnel and Training, Govt. of India (via Thalassemics India)",
+    "source_url": "https://www.thalassemicsindia.org/pdf/links/Exemption.pdf",
+    "roles": ["patient"],
+    "area": "government-services"
+  },
+  "PM-JAY.pdf": {
+    "slug": "pm-jay-process-flow",
+    "title": "PM-JAY Process Flow at Empanelled Hospitals",
+    "source_name": "National Health Authority, PM-JAY (via Thalassemics India)",
+    "source_url": "https://www.thalassemicsindia.org/pdf/links/PM-JAY.pdf",
+    "roles": ["patient"],
+    "area": "government-services"
+  },
+  "The-gazzette.pdf": {
+    "slug": "gazette-disability-assessment-guidelines-2024",
+    "title": "Gazette of India (14 March 2024): Guidelines for Assessment of Specified Disabilities (RPwD Act 2016)",
+    "source_name": "Ministry of Social Justice & Empowerment, Gazette of India (via Thalassemics India)",
+    "source_url": "https://www.thalassemicsindia.org/pdf/links/The-gazzette.pdf",
+    "roles": ["patient"],
+    "area": "government-services",
+    "note": "Hindi text in this PDF's text layer uses a legacy font encoding and may be garbled; scanned pages were OCR'd."
+  }
+}
