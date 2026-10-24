@@ -21,7 +21,7 @@ Any `.md` file anywhere here (except `README.md`) is indexed. Front matter:
 title: "Thalassemia: Types, Treatment & Management"
 source_name: "Thalassemics India"
 source_url: https://www.thalassemicsindia.org/understanding.php
-roles: [patient]          # patient, donor, or both — which role can see it
+roles: [patient]          # informational only: every role can search every document
 area: healthcare          # healthcare | government-services | blood-donation | organisation | news
 note: "optional caveat shown to the AI, e.g. OCR quality"
 ---
@@ -54,7 +54,8 @@ Deleting a file from `uploads/` removes its converted document on the next inges
    Embeddings are cached in `.index/`, so a rebuild only pays for new or changed passages.
 4. **Search** — for each question: BM25 keyword search + embedding search (multilingual,
    so Hindi/Telugu questions find English passages), fused with Reciprocal Rank Fusion,
-   filtered to the user's role, max 2 passages per document, top 6 passages.
+   over all documents (patients and donors see the same knowledge), max 2 passages per
+   document, top 6 passages.
 5. **Answer** — Gemini gets the numbered passages and must cite them as `[1]`, `[2]`…;
    the app shows the cited sources with links and page numbers. Follow-up chat questions
    search again.

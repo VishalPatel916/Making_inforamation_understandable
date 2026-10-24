@@ -7,6 +7,7 @@ roles: [patient]
 area: government-services
 retrieved: 2026-10-14
 note: "Hindi text in this PDF's text layer uses a legacy font encoding and may be garbled; scanned pages were OCR'd."
+passage_keywords: [thalass, haemoglobin, hemoglobin, sickle, haemophil, hemophil, blood disorder, थैलेसीमिया, रक्त]
 generated_from: "uploads/The-gazzette.pdf"
 source_checksum: "4273aa466a285fced9cf11fdf4a37c38db09d6a0"
 ---

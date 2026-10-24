@@ -1,7 +1,9 @@
 import csv
+import json
 import logging
 import os
 import sys
+import threading
 import time
 import uuid
 from datetime import date
@@ -10,19 +12,21 @@ from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel, Field
 from io import BytesIO
 from pathlib import Path
 
 import re
+import secrets
 
 import pytesseract
 
 from docx import Document
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 from pdf2image import convert_from_bytes
 from PIL import Image, UnidentifiedImageError
 from pypdf import PdfReader
@@ -36,9 +40,15 @@ try:
         extract_blood_request_from_text,
         validate_blood_request,
         generate_action_card,
-        get_next_request_id,
         read_all_patient_requests,
-        append_patient_request,
+        read_request_rows,
+        find_patient_request,
+        save_new_request,
+        finalize_fields,
+        csv_safe,
+        user_block,
+        USER_TEXT_RULE,
+        DATA_DIR,
     )
 except ImportError:
     from blood_service import (
@@ -49,9 +59,15 @@ except ImportError:
         extract_blood_request_from_text,
         validate_blood_request,
         generate_action_card,
-        get_next_request_id,
         read_all_patient_requests,
-        append_patient_request,
+        read_request_rows,
+        find_patient_request,
+        save_new_request,
+        finalize_fields,
+        csv_safe,
+        user_block,
+        USER_TEXT_RULE,
+        DATA_DIR,
     )
 
 # Resolve relative to this file so the server works from any working directory.
@@ -68,16 +84,75 @@ from rag.retriever import KnowledgeIndex, Passage  # noqa: E402
 # ---------------------------------------------------------------------------
 # Configurable contact information (FR-27m, FR-27q)
 # ---------------------------------------------------------------------------
+# No made-up defaults: a fake helpline number in an emergency is worse than none.
+# Set CONTACT_PHONE (and optionally CONTACT_EMAIL / CONTACT_WEBSITE) in backend/.env.
 BLOOD_WARRIORS_CONTACT = {
     "name": "Blood Warriors",
-    "email": os.getenv("CONTACT_EMAIL", "contact@bloodwarriors.org"),
-    "phone": os.getenv("CONTACT_PHONE", "+91-9876543210"),
-    "website": os.getenv("CONTACT_WEBSITE", "https://bloodwarriors.org"),
+    "email": os.getenv("CONTACT_EMAIL", "").strip(),
+    "phone": os.getenv("CONTACT_PHONE", "").strip(),
+    "website": os.getenv("CONTACT_WEBSITE", "").strip(),
     "description": (
         "Blood Warriors is an NGO working to coordinate blood donation "
         "and support patients in need."
     ),
 }
+BLOOD_WARRIORS_CONTACT["configured"] = bool(BLOOD_WARRIORS_CONTACT["phone"])
+if not BLOOD_WARRIORS_CONTACT["configured"]:
+    logger.warning("CONTACT_PHONE is not set in backend/.env: the app will not show a helpline number.")
+
+
+def contact_details() -> str:
+    """'Phone: … | Email: …' from the configured contact, or '' when none is set."""
+    c = BLOOD_WARRIORS_CONTACT
+    parts = [f"Phone: {c['phone']}" if c["phone"] else "", f"Email: {c['email']}" if c["email"] else ""]
+    return " | ".join(p for p in parts if p)
+
+
+def contact_line() -> str:
+    details = contact_details()
+    return (f"Contact Blood Warriors: {details}" if details
+            else "Contact Blood Warriors through their official helpline")
+
+
+CONTACT_RULE = (
+    "Only give Blood Warriors' contact details exactly as written in these instructions. "
+    "Never invent a phone number, and never present a number from the user's text as a "
+    "Blood Warriors number."
+)
+
+# ---------------------------------------------------------------------------
+# Who may see volunteer data, and how often anyone may write
+# ---------------------------------------------------------------------------
+# Volunteer screens show patient names and phone numbers. For now they are open to
+# everyone. To protect them, set VOLUNTEER_TOKEN in backend/.env: they then need that
+# access code (the page asks for it and sends it as X-Volunteer-Token).
+VOLUNTEER_TOKEN = os.getenv("VOLUNTEER_TOKEN", "").strip()
+
+
+def require_volunteer(request: Request) -> None:
+    if not VOLUNTEER_TOKEN:
+        return
+    given = request.headers.get("x-volunteer-token", "")
+    if not secrets.compare_digest(given.encode(), VOLUNTEER_TOKEN.encode()):
+        raise HTTPException(status_code=401, detail="Enter the volunteer access code to see this.")
+
+
+_rate_hits: dict[str, list[float]] = {}
+_rate_lock = threading.Lock()
+SAVE_LIMIT_PER_HOUR = int(os.getenv("SAVE_LIMIT_PER_HOUR", "10"))
+ACCEPT_LIMIT_PER_HOUR = int(os.getenv("ACCEPT_LIMIT_PER_HOUR", "20"))
+
+
+def rate_limit(request: Request, bucket: str, limit: int, window: int = 3600) -> None:
+    """Simple per-device limit so one person cannot flood the request list."""
+    key = f"{bucket}:{request.client.host if request.client else '?'}"
+    now = time.time()
+    with _rate_lock:
+        hits = [t for t in _rate_hits.get(key, []) if now - t < window]
+        if len(hits) >= limit:
+            raise HTTPException(status_code=429, detail="Too many requests from this device. Please try again later.")
+        hits.append(now)
+        _rate_hits[key] = hits
 
 app = FastAPI(
     title="Making Information Understandable API",
@@ -87,16 +162,8 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:3001",
-        "http://127.0.0.1:3001",
-        "http://localhost:3002",
-        "http://127.0.0.1:3002",
-        "http://localhost:3003",
-        "http://127.0.0.1:3003",
-    ],
+    # The UI is served from /app on the same origin; this only matters when the
+    # page is opened from another local server.
     allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:[0-9]+)?$",
     allow_credentials=True,
     allow_methods=["*"],
@@ -129,21 +196,45 @@ session_roles: dict[str, str] = {}
 SESSION_TTL_SECONDS = int(os.getenv("SESSION_TTL_SECONDS", "1800"))
 
 
+# Requests run on several threads at once, so every change to the store takes the lock.
+_sessions_lock = threading.RLock()
+MAX_SESSIONS = int(os.getenv("MAX_SESSIONS", "500"))
+# A session keeps its opening context (document / first answer) plus the latest turns.
+SESSION_KEEP_FIRST = 2
+SESSION_KEEP_LAST = 12
+
+
+def _drop_session(session_id: str) -> None:
+    chat_sessions.pop(session_id, None)
+    session_last_active.pop(session_id, None)
+    session_roles.pop(session_id, None)
+
+
 def purge_expired_sessions() -> None:
     cutoff = time.time() - SESSION_TTL_SECONDS
-    for session_id in [
-        sid for sid, last in session_last_active.items() if last < cutoff
-    ]:
-        chat_sessions.pop(session_id, None)
-        session_last_active.pop(session_id, None)
-        session_roles.pop(session_id, None)
+    with _sessions_lock:
+        for session_id in [sid for sid, last in session_last_active.items() if last < cutoff]:
+            _drop_session(session_id)
+        # Too many open sessions: drop the least recently used ones
+        extra = len(session_last_active) - MAX_SESSIONS
+        if extra > 0:
+            for session_id in sorted(session_last_active, key=session_last_active.get)[:extra]:
+                _drop_session(session_id)
 
 
 def create_session(history: list[dict[str, str]]) -> str:
     session_id = str(uuid.uuid4())
-    chat_sessions[session_id] = history
-    session_last_active[session_id] = time.time()
+    with _sessions_lock:
+        chat_sessions[session_id] = history
+        session_last_active[session_id] = time.time()
+    purge_expired_sessions()
     return session_id
+
+
+def trimmed_history(history: list[dict[str, str]]) -> list[dict[str, str]]:
+    if len(history) <= SESSION_KEEP_FIRST + SESSION_KEEP_LAST:
+        return list(history)
+    return history[:SESSION_KEEP_FIRST] + history[-SESSION_KEEP_LAST:]
 
 
 # ---------------------------------------------------------------------------
@@ -157,7 +248,12 @@ def get_gemini_client():
             status_code=503,
             detail="Gemini is not configured. Add GEMINI_API_KEY to backend/.env.",
         )
-    return genai.Client(api_key=api_key)
+    return genai.Client(api_key=api_key, http_options=genai_types.HttpOptions(timeout=GEMINI_TIMEOUT_MS))
+
+
+# A stuck Gemini call must not hold a worker thread for minutes.
+GEMINI_TIMEOUT_MS = int(os.getenv("GEMINI_TIMEOUT_MS", "90000"))
+GEMINI_BUDGET_SECONDS = float(os.getenv("GEMINI_BUDGET_SECONDS", "150"))
 
 
 def get_model_names() -> list[str]:
@@ -178,8 +274,11 @@ def generate_with_fallback(client, contents: str, config=None):
     Returns (response, model_name).
     """
     last_error: Exception | None = None
+    started = time.time()
 
     for model in get_model_names():
+        if last_error is not None and time.time() - started > GEMINI_BUDGET_SECONDS:
+            break  # out of time: don't start another model
         try:
             return (
                 client.models.generate_content(
@@ -229,7 +328,8 @@ def health_check():
 
 @app.get("/api/contact")
 def get_contact():
-    """Return the configurable Blood Warriors contact details (FR-27m)."""
+    """Return the configurable Blood Warriors contact details (FR-27m).
+    `configured` is false when no helpline number is set: the page then hides call buttons."""
     return BLOOD_WARRIORS_CONTACT
 
 
@@ -242,7 +342,9 @@ EXPLAIN_AND_ACT_UI = Path(__file__).resolve().parent.parent / "explain-and-act.h
 def explain_and_act_ui():
     if not EXPLAIN_AND_ACT_UI.is_file():
         raise HTTPException(status_code=404, detail="explain-and-act.html not found.")
-    return FileResponse(EXPLAIN_AND_ACT_UI, media_type="text/html")
+    # no-cache: the browser must ask for the page again on every load instead of
+    # reusing a stale copy, so UI updates show up without a hard refresh.
+    return FileResponse(EXPLAIN_AND_ACT_UI, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
 # ---------------------------------------------------------------------------
@@ -364,14 +466,13 @@ def extract_image_text(content: bytes, mime_type: str = "image/jpeg") -> tuple[s
     transcription of medical prescriptions, and Indic languages (English, Hindi, Telugu).
     Falls back to Tesseract OCR if Gemini is unavailable.
     """
-    # 1. Primary: Gemini Multimodal Vision for handwriting and doctor prescriptions
-    # Free-tier quota is per model, so try every model before giving up.
-    for candidate_model in get_model_names():
+    # 1. Primary: Gemini Multimodal Vision for handwriting and doctor prescriptions.
+    # generate_with_fallback moves to the next model only when one is busy or missing.
+    if True:
         try:
-            client = get_gemini_client()
-            response = client.models.generate_content(
-                model=candidate_model,
-                contents=[
+            response, _ = generate_with_fallback(
+                get_gemini_client(),
+                [
                     genai_types.Part.from_bytes(data=content, mime_type=mime_type),
                     (
                         "You are an expert OCR and medical document transcription system. "
@@ -390,7 +491,7 @@ def extract_image_text(content: bytes, mime_type: str = "image/jpeg") -> tuple[s
             if text:
                 return text, "gemini_vision_ocr"
         except Exception as exc:
-            logger.warning("Gemini vision image OCR with %s failed: %s", candidate_model, str(exc)[:200])
+            logger.warning("Gemini vision image OCR failed: %s", str(exc)[:200])
 
     # 2. Fallback: Classical Tesseract OCR (if installed)
     try:
@@ -448,6 +549,18 @@ async def read_and_extract_file(file: UploadFile) -> tuple[str, str, str]:
                 detail="The file must not exceed 10 MB.",
             )
 
+        # OCR and Gemini block for seconds: run them on a worker thread so the
+        # server keeps answering other requests meanwhile.
+        text, method = await run_in_threadpool(extract_from_bytes, content, extension)
+        return text.strip(), method, filename
+
+    finally:
+        await file.close()
+
+
+def extract_from_bytes(content: bytes, extension: str) -> tuple[str, str]:
+    """Text from an uploaded file's bytes (blocking: call it on a worker thread)."""
+    if True:
         method = ""
 
         if extension == ".txt":
@@ -488,10 +601,7 @@ async def read_and_extract_file(file: UploadFile) -> tuple[str, str, str]:
             mime_type = mime_map.get(extension, "image/jpeg")
             text, method = extract_image_text(content, mime_type)
 
-        return text.strip(), method, filename
-
-    finally:
-        await file.close()
+        return text, method
 
 
 @app.post("/api/extract-text")
@@ -581,9 +691,7 @@ def explain_information(request: ExplainRequest):
                 "It is not medical advice. Please talk to a doctor before "
                 "making health decisions.'\n"
                 "- For blood donation or patient support queries, add: "
-                f"'For help, contact Blood Warriors: "
-                f"Email: {BLOOD_WARRIORS_CONTACT['email']} | "
-                f"Phone: {BLOOD_WARRIORS_CONTACT['phone']}'\n\n"
+                f"'For help, {contact_line()}.'\n\n"
                 "Rules:\n"
                 "- Use ONLY information from the document below.\n"
                 "- Keep ALL important facts: names, numbers, dates, amounts, "
@@ -594,8 +702,10 @@ def explain_information(request: ExplainRequest):
                 "when writing in another language.\n"
                 "- For information that changes often (blood requests, donation "
                 "camps, scheme deadlines), say 'Please contact Blood Warriors for "
-                "the latest information.'\n\n"
-                f"DOCUMENT TEXT:\n{request.text}"
+                "the latest information.'\n"
+                f"- {CONTACT_RULE}\n"
+                f"- {USER_TEXT_RULE}\n\n"
+                + user_block("DOCUMENT", request.text)
             ),
         )
 
@@ -702,8 +812,10 @@ def explain_structured(request: ExplainRequest):
         "- Every quote must be copied character for character from the document.\n"
         "- For information that changes often (blood requests, donation camps, "
         "scheme deadlines), tell the reader to contact Blood Warriors for the "
-        f"latest information (Phone: {BLOOD_WARRIORS_CONTACT['phone']}).\n\n"
-        f"DOCUMENT TEXT:\n{request.text}"
+        f"latest information ({contact_details() or 'through their official helpline'}).\n"
+        f"- {CONTACT_RULE}\n"
+        f"- {USER_TEXT_RULE}\n\n"
+        + user_block("DOCUMENT", request.text)
     )
 
     try:
@@ -754,12 +866,18 @@ def explain_structured(request: ExplainRequest):
 # Blood requests for donors (Explain & Act UI)
 # ---------------------------------------------------------------------------
 
-BLOOD_REQUESTS_CSV = Path(
-    os.getenv(
-        "BLOOD_REQUESTS_CSV",
-        Path(__file__).resolve().parent.parent / "patient_side.csv",
-    )
-)
+def iso_date(value: str) -> Optional[date]:
+    try:
+        return date.fromisoformat((value or "").strip())
+    except ValueError:
+        return None
+
+
+def int_or(value, default: int = 0) -> int:
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return default
 
 # Only these columns ever leave the server: patient names, attendant names and
 # phone numbers stay private (donors contact Blood Warriors, not the family).
@@ -768,31 +886,146 @@ URGENCY_ORDER = {"Critical": 0, "High": 1, "Normal": 2}
 
 @app.get("/api/blood-requests")
 def blood_requests():
-    """Anonymous open blood requests, most urgent and soonest first."""
-    if not BLOOD_REQUESTS_CSV.is_file():
-        raise HTTPException(status_code=503, detail="Blood request data is not available.")
+    """Anonymous blood requests: open ones first (most urgent, soonest), then expired ones,
+    which the page hides unless asked. Malformed rows are skipped, not fatal."""
+    rows = read_request_rows()
+    accepted = read_responses()
+    today = date.today()
 
-    with BLOOD_REQUESTS_CSV.open(encoding="utf-8-sig", newline="") as f:
-        rows = list(csv.DictReader(f))
-
-    requests_out = [
-        {
+    requests_out = []
+    for row in rows:
+        due = iso_date(row["Required_By_Date"])
+        requests_out.append({
             "id": row["Request_ID"],
             "blood_group": row["Blood_Group_Required"],
             "component": row["Component_Required"],
-            "units": int(row["Units_Required"] or 0),
+            "units": int_or(row["Units_Required"]),
             "urgency": row["Urgency_Level"],
             "hospital": row["Hospital_Name"],
             "city": row["City_District"],
             "state": row["State"],
             "required_by": row["Required_By_Date"],
+            "expired": bool(due and due < today),
+            "accepted": len(accepted.get(row["Request_ID"].upper(), [])),
+        })
+    requests_out.sort(key=lambda r: (
+        r["expired"], URGENCY_ORDER.get(r["urgency"], 3), iso_date(r["required_by"]) or date.max))
+    return {"requests": requests_out, "today": today.isoformat()}
+
+
+# ---------------------------------------------------------------------------
+# Donors (and volunteers donating) accept a blood request
+# ---------------------------------------------------------------------------
+
+# One row per "I can donate": who, for which request, and how to reach them.
+# Only volunteers see these contacts (in /api/blood-requests/records); the public
+# request list only shows how many people accepted.
+REQUEST_RESPONSES_CSV = Path(
+    os.getenv("REQUEST_RESPONSES_CSV", DATA_DIR / "request_responses.csv")
+)
+RESPONSE_FIELDS = ["Response_ID", "Request_ID", "Donor_Name", "Phone", "Blood_Group",
+                   "Responder_Role", "Note", "Accepted_At"]
+_responses_lock = threading.Lock()
+
+BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
+# Red-cell compatibility: recipient -> donor groups that can give to them
+RED_CELL_DONORS = {
+    "O-": {"O-"},
+    "O+": {"O-", "O+"},
+    "A-": {"O-", "A-"},
+    "A+": {"O-", "O+", "A-", "A+"},
+    "B-": {"O-", "B-"},
+    "B+": {"O-", "O+", "B-", "B+"},
+    "AB-": {"O-", "A-", "B-", "AB-"},
+    "AB+": set(BLOOD_GROUPS),
+}
+RED_CELL_COMPONENTS = ("whole blood", "prbc", "packed red", "red cell", "blood")
+
+
+def blood_group_match(donor: str, recipient: str, component: str) -> Optional[bool]:
+    """True/False for red-cell components; None when the blood bank has to decide
+    (plasma and platelets follow different rules)."""
+    comp = (component or "").strip().lower()
+    if not any(c in comp for c in RED_CELL_COMPONENTS) or comp in ("plasma", "platelets"):
+        return None
+    allowed = RED_CELL_DONORS.get((recipient or "").strip().upper())
+    return None if allowed is None else donor.strip().upper() in allowed
+
+
+def read_responses() -> dict[str, list[dict]]:
+    """Acceptances grouped by Request_ID."""
+    if not REQUEST_RESPONSES_CSV.is_file():
+        return {}
+    grouped: dict[str, list[dict]] = {}
+    with REQUEST_RESPONSES_CSV.open(encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            if None in row or not (row.get("Request_ID") or "").strip():
+                continue  # malformed line: skip it rather than break every page
+            clean = {k: (row.get(k) or "").strip() for k in RESPONSE_FIELDS}
+            grouped.setdefault(clean["Request_ID"].upper(), []).append(clean)
+    return grouped
+
+
+class AcceptRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=80)
+    phone: str = Field(..., min_length=8, max_length=20)
+    blood_group: Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
+    role: Literal["donor", "coordinator"] = "donor"
+    note: str = Field(default="", max_length=300)
+    consent: bool = Field(..., description="Agreed to share name and phone with Blood Warriors")
+
+
+@app.post("/api/blood-requests/{request_id}/accept")
+def accept_blood_request(request_id: str, payload: AcceptRequest, request: Request):
+    """Record that a donor (or a volunteer donating) can give blood for a request."""
+    rate_limit(request, "accept", ACCEPT_LIMIT_PER_HOUR)
+    if not payload.consent:
+        raise HTTPException(status_code=400, detail="Please agree to share your contact details with Blood Warriors.")
+    phone = re.sub(r"[^\d+]", "", payload.phone)
+    if len(re.sub(r"\D", "", phone)) < 10:
+        raise HTTPException(status_code=400, detail="Please enter a valid phone number.")
+
+    req = find_patient_request(request_id)
+    if req is None:
+        raise HTTPException(status_code=404, detail="This blood request no longer exists.")
+    due = iso_date(req["Required_By_Date"])
+    if due and due < date.today():
+        raise HTTPException(status_code=409, detail="This request's date has passed. Please choose another request.")
+    req_id = req["Request_ID"]
+
+    with _responses_lock:
+        existing = read_responses().get(req_id.upper(), [])
+        if any(re.sub(r"\D", "", r["Phone"])[-10:] == re.sub(r"\D", "", phone)[-10:] for r in existing):
+            raise HTTPException(status_code=409, detail="You have already accepted this request. Thank you!")
+        row = {
+            "Response_ID": f"RSP-{uuid.uuid4().hex[:8].upper()}",
+            "Request_ID": req_id,
+            "Donor_Name": payload.name.strip(),
+            "Phone": phone,
+            "Blood_Group": payload.blood_group,
+            "Responder_Role": payload.role,
+            "Note": payload.note.strip().replace("\n", " "),
+            "Accepted_At": time.strftime("%Y-%m-%dT%H:%M:%S"),
         }
-        for row in rows
-    ]
-    requests_out.sort(
-        key=lambda r: (URGENCY_ORDER.get(r["urgency"], 3), r["required_by"])
-    )
-    return {"requests": requests_out}
+        REQUEST_RESPONSES_CSV.parent.mkdir(parents=True, exist_ok=True)
+        new_file = not REQUEST_RESPONSES_CSV.is_file() or REQUEST_RESPONSES_CSV.stat().st_size == 0
+        with REQUEST_RESPONSES_CSV.open("a", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=RESPONSE_FIELDS)
+            if new_file:
+                writer.writeheader()
+            writer.writerow({k: csv_safe(v) for k, v in row.items()})
+
+    accepted = len(existing) + 1
+    units = int_or(req.get("Units_Required"))
+    return {
+        "status": "accepted",
+        "response_id": row["Response_ID"],
+        "request_id": req_id,
+        "accepted": accepted,
+        "units": units,
+        "compatible": blood_group_match(payload.blood_group, req["Blood_Group_Required"], req.get("Component_Required", "")),
+        "message": "Thank you! Blood Warriors will call you to confirm the time and place.",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -810,19 +1043,21 @@ def chat_followup(request: ChatRequest):
     """Answer follow-up questions based on previous context."""
 
     purge_expired_sessions()
-    history = chat_sessions.get(request.session_id)
-    if not history:
-        raise HTTPException(
-            status_code=404,
-            detail="Your session has ended. Please explain your document or ask your question again.",
-        )
-    session_last_active[request.session_id] = time.time()
+    with _sessions_lock:
+        history = chat_sessions.get(request.session_id)
+        if not history:
+            raise HTTPException(
+                status_code=404,
+                detail="Your session has ended. Please explain your document or ask your question again.",
+            )
+        session_last_active[request.session_id] = time.time()
+        history_now = trimmed_history(history)
 
     client = get_gemini_client()
 
-    # Build conversation context
+    # Build conversation context (opening context + the latest turns only)
     context_parts = []
-    for msg in history:
+    for msg in history_now:
         role_label = "User" if msg["role"] == "user" else "Assistant"
         context_parts.append(f"{role_label}: {msg['content']}")
 
@@ -830,7 +1065,7 @@ def chat_followup(request: ChatRequest):
 
     # Platform sessions search the knowledge base again for each new question.
     role = session_roles.get(request.session_id)
-    passages = retrieve_platform_passages(request.message, role, client) if role else []
+    passages = retrieve_platform_passages(request.message, client) if role else []
     platform_part = ""
     if role:
         platform_part = (
@@ -853,10 +1088,12 @@ def chat_followup(request: ChatRequest):
                 "passages (if any). If you don't know, "
                 "say 'I don't have enough information to answer that.'\n"
                 "Keep answers simple, clear, and short.\n"
-                "Do NOT diagnose, suggest medicines, or invent facts.\n\n"
-                f"CONVERSATION:\n{conversation_context}\n\n"
-                f"{platform_part}"
-                f"NEW QUESTION: {request.message}"
+                "Do NOT diagnose, suggest medicines, or invent facts.\n"
+                f"{CONTACT_RULE} If they need help, {contact_line()}.\n"
+                f"{USER_TEXT_RULE}\n\n"
+                + user_block("CONVERSATION", conversation_context) + "\n\n"
+                + platform_part
+                + user_block("NEW QUESTION", request.message)
             ),
         )
 
@@ -868,9 +1105,12 @@ def chat_followup(request: ChatRequest):
                 detail="Gemini returned an empty answer.",
             )
 
-        # Update session history
-        history.append({"role": "user", "content": request.message})
-        history.append({"role": "assistant", "content": answer})
+        # Update session history, keeping it short (it is re-sent with every question)
+        with _sessions_lock:
+            if request.session_id in chat_sessions:
+                history.append({"role": "user", "content": request.message})
+                history.append({"role": "assistant", "content": answer})
+                chat_sessions[request.session_id] = trimmed_history(history)
 
         return {
             "status": "success",
@@ -931,14 +1171,15 @@ def english_search_terms(client, text: str) -> str:
         return ""
 
 
-def retrieve_platform_passages(query: str, role: str, client=None) -> list[Passage]:
+def retrieve_platform_passages(query: str, client=None) -> list[Passage]:
     # The documents are mostly English: add English terms for Hindi/Telugu questions.
     if client is not None and NON_ENGLISH_SCRIPT.search(query):
         english = english_search_terms(client, query)
         if english:
             query = f"{query}\n{english}"
     try:
-        return knowledge_index.search(query, role=role, k=PASSAGES_PER_ANSWER)
+        # All knowledge is open to every role; the role only shapes the answer's wording.
+        return knowledge_index.search(query, k=PASSAGES_PER_ANSWER)
     except Exception:
         logger.exception("Knowledge search failed")
         return []
@@ -977,11 +1218,11 @@ def cited_sources(answer: str, passages: list[Passage]) -> list[dict]:
 
 
 class PlatformAskRequest(BaseModel):
-    role: str = Field(..., description="'patient' or 'donor'")
-    topic: str = Field(default="", description="Selected topic category")
-    question: str = Field(default="", description="User's question")
-    document_text: str = Field(default="", description="Text from uploaded document, if any")
-    language: str = Field(default="en")
+    role: str = Field(..., max_length=20, description="'patient' or 'donor'")
+    topic: str = Field(default="", max_length=200, description="Selected topic category")
+    question: str = Field(default="", max_length=4000, description="User's question")
+    document_text: str = Field(default="", max_length=100_000, description="Text from uploaded document, if any")
+    language: str = Field(default="en", max_length=5)
 
 
 @app.get("/api/knowledge/status")
@@ -1019,7 +1260,7 @@ def platform_ask(request: PlatformAskRequest):
     query = request.question.strip() or request.document_text.strip()[:1500]
     if request.topic:
         query = f"{request.topic}: {query}"
-    passages = retrieve_platform_passages(query, role, client)
+    passages = retrieve_platform_passages(query, client)
     platform_text = format_passages(passages)
 
     # Build prompt
@@ -1046,7 +1287,7 @@ def platform_ask(request: PlatformAskRequest):
             "6. If the platform passages below do not cover the document or "
             "question, explain the document alone and clearly say that no related "
             "platform information was found.\n\n"
-            f"USER'S DOCUMENT:\n{request.document_text}\n\n"
+            + user_block("USER'S DOCUMENT", request.document_text) + "\n\n"
         )
     else:
         prompt_parts.append(
@@ -1059,9 +1300,10 @@ def platform_ask(request: PlatformAskRequest):
     prompt_parts.append(CITATION_RULES + "\n")
     prompt_parts.append(f"PLATFORM PASSAGES:\n{platform_text}\n\n")
 
+    prompt_parts.append(USER_TEXT_RULE + "\n" + CONTACT_RULE + "\n\n")
     if request.question.strip():
         topic_line = f" (topic: {request.topic})" if request.topic else ""
-        prompt_parts.append(f"USER'S QUESTION{topic_line}: {request.question}\n\n")
+        prompt_parts.append(user_block(f"USER'S QUESTION{topic_line}", request.question) + "\n\n")
     else:
         prompt_parts.append(
             "The user uploaded a document. Explain it in simple language "
@@ -1077,9 +1319,7 @@ def platform_ask(request: PlatformAskRequest):
         "## Important Notice\n"
         "Include relevant disclaimers. For medical content: 'This is for "
         "understanding only, not medical advice.'\n"
-        f"For blood donation or patient support: 'Contact Blood Warriors: "
-        f"Email: {BLOOD_WARRIORS_CONTACT['email']} | "
-        f"Phone: {BLOOD_WARRIORS_CONTACT['phone']}'\n\n"
+        f"For blood donation or patient support: '{contact_line()}.'\n\n"
         "Rules:\n"
         "- Keep ALL facts: names, numbers, dates, amounts, conditions, warnings.\n"
         "- Do NOT invent facts, diagnose, or suggest medicines.\n"
@@ -1137,15 +1377,265 @@ def platform_ask(request: PlatformAskRequest):
 
 
 # ---------------------------------------------------------------------------
+# Voice agent (tap to talk)
+# ---------------------------------------------------------------------------
+
+# The agent never saves or sends anything: it can only move around the app,
+# fill in forms, run read-only tools and answer. The page carries out the
+# actions; anything not allowed for the role is dropped here before it gets there.
+
+AGENT_ACTIONS_BY_ROLE = {
+    "patient": {"navigate", "set_language", "switch_role", "explain", "ask", "follow_up",
+                "add_calendar", "show_helpline", "triage"},
+    "donor": {"navigate", "set_language", "switch_role", "explain", "ask", "follow_up",
+              "add_calendar", "show_helpline", "eligibility", "donation_date", "filter_requests"},
+    "coordinator": {"navigate", "set_language", "switch_role", "triage", "filter_records",
+                    "filter_requests", "show_helpline"},
+}
+
+AGENT_SCREENS_BY_ROLE = {
+    "patient": ["ask_explain", "result", "source", "care", "triage", "role_select"],
+    "donor": ["donor_home", "ask_explain", "result", "source", "eligibility", "calculator",
+              "requests", "guide", "role_select"],
+    "coordinator": ["triage", "database", "requests", "role_select"],
+}
+
+MAX_AGENT_AUDIO_BYTES = 6 * 1024 * 1024  # about 3 minutes of 16 kHz WAV
+
+
+class AgentEligibility(BaseModel):
+    age: str = Field(default="", description="'yes' if 18-65 years old, 'no' if not, '' if not said")
+    weight: str = Field(default="", description="'yes' if at least 45 kg, 'no' if less, '' if not said")
+    hb: str = Field(default="", description="'yes' if hemoglobin at least 12.5 g/dL, 'no' if lower, '' if not said")
+    health: str = Field(default="", description="'yes' if healthy today (no fever, cold, infection), 'no' if unwell, '' if not said")
+    interval: str = Field(default="", description="'yes' if last whole-blood donation was 90+ days ago (men) / 120+ days (women) or never, 'no' if more recent, '' if not said")
+    recent_tattoo: str = Field(default="", description="'yes' if they GOT a tattoo or piercing within the last 12 months (this defers donation), 'no' if they have none or it was over 12 months ago, '' if not said")
+
+
+class AgentAction(BaseModel):
+    type: Literal["navigate", "set_language", "switch_role", "explain", "ask", "follow_up",
+                  "add_calendar", "show_helpline", "eligibility", "donation_date",
+                  "filter_requests", "triage", "filter_records"]
+    screen: str = Field(default="", description="navigate: one of the screens allowed for the role")
+    text: str = Field(default="", description="explain: notice text the user dictated ('' = use what is already entered); ask / follow_up: the question; triage: the blood request message")
+    mode: str = Field(default="", description="explain: 'explain' (summary + checklist) or 'detail' (full write-up)")
+    topic: str = Field(default="", description="ask, donor only: '', 'Blood Donation', 'Donor Eligibility', 'Donation Preparation' or 'Blood Donation Process'")
+    language: str = Field(default="", description="set_language: en, hi or te; triage: action card language")
+    role: str = Field(default="", description="switch_role: patient, donor or coordinator")
+    # A fixed list: free text gets garbled ("B+" came back as "B setup")
+    blood_group: Literal["any", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] = Field(
+        default="any", description="filter_requests / filter_records: the blood group, or 'any'")
+    state: str = Field(default="", description="filter_requests: Indian state name, or ''")
+    urgency: Literal["any", "Critical", "High", "Normal"] = Field(default="any", description="filter_records: urgency, or 'any'")
+    city: str = Field(default="", description="filter_records: city or district, or ''")
+    date: str = Field(default="", description="donation_date: last donation date as YYYY-MM-DD")
+    gender: str = Field(default="", description="donation_date: 'male' or 'female'")
+    index: int = Field(default=-1, description="add_calendar: number of the dated key point (0 = first)")
+    answers: AgentEligibility = Field(default_factory=AgentEligibility)
+
+
+class AgentTurn(BaseModel):
+    transcript: str = Field(description="Exactly what the user said, in the script they used")
+    reply: str = Field(description="What to say back: 1-3 short spoken sentences, no markdown, no lists")
+    reply_language: str = Field(description="Language of the reply: en, hi or te")
+    actions: list[AgentAction] = Field(description="App actions to carry out, in order; [] if none")
+
+
+AGENT_SCREEN_GUIDE = {
+    "patient": (
+        "ask_explain = enter or upload a hospital notice, explain it or ask a question; "
+        "result = the explanation or answer with key points, dates and a checklist; "
+        "source = the original notice text; care = feedback and volunteer helpline; "
+        "triage = request blood: the user writes who needs blood, group, units, hospital, date and "
+        "phone; the app checks it for missing details (they tap Send themselves); "
+        "role_select = choose patient / donor / volunteer."
+    ),
+    "donor": (
+        "donor_home = donor services; ask_explain = explain a donation notice or ask a question; "
+        "result = the explanation or answer; source = the original text; "
+        "eligibility = 6 yes/no questions on whether they can donate; "
+        "calculator = next eligible donation date from the last donation date; "
+        "requests = anonymous urgent blood requests filtered by blood group and state; "
+        "guide = what to expect before, during and after donating; role_select = choose role. "
+        "On requests, the donor taps 'I can donate' themselves to accept one."
+    ),
+    "coordinator": (
+        "triage = paste a WhatsApp/SMS blood request, analyze it into fields, follow-up "
+        "questions and a broadcast card; database = saved requests filtered by blood group, "
+        "urgency and city, with the donors who accepted; requests = open requests the volunteer "
+        "can accept as a donor themselves (they tap 'I can donate'); role_select = choose role."
+    ),
+}
+
+AGENT_TOOL_GUIDE = (
+    "Actions you can use (only the ones allowed for this role are carried out):\n"
+    "- navigate(screen): open a screen.\n"
+    "- set_language(language): switch the app to en, hi or te.\n"
+    "- switch_role(role): patient, donor or coordinator.\n"
+    "- explain(mode, text): explain the notice on the Ask & Explain screen (or the text the user "
+    "dictates). The app reads the summary aloud afterwards, so just say you are explaining it.\n"
+    "- ask(text, topic): answer a general question from the Blood Warriors knowledge base (schemes, "
+    "thalassemia care, donation rules...). ALWAYS use this for factual questions instead of "
+    "answering from memory; the app reads the answer aloud with its sources.\n"
+    "- follow_up(text): a question about the explanation or answer currently on screen.\n"
+    "- add_calendar(index): download a calendar reminder for a dated key point of the explanation.\n"
+    "- show_helpline(): show the Blood Warriors volunteer helpline.\n"
+    "- eligibility(answers): fill in the donor eligibility questions the user has answered; "
+    "ask about the ones still missing, one or two at a time.\n"
+    "- donation_date(date, gender): work out the next eligible donation date.\n"
+    "- filter_requests(blood_group, state): show anonymous urgent blood requests.\n"
+    "- triage(text, language): analyze a blood request (a volunteer reading out a message, or a "
+    "patient describing what they need). Analysis only: it is NOT saved or sent.\n"
+    "- filter_records(blood_group, urgency, city): filter the saved request database.\n"
+)
+
+
+def _agent_prompt(role: str, language: str, screen: str, context: dict, history: list[dict],
+                  typed: str) -> str:
+    allowed = ", ".join(sorted(AGENT_ACTIONS_BY_ROLE[role]))
+    screens = ", ".join(AGENT_SCREENS_BY_ROLE[role])
+    lines = [
+        "You are the voice assistant of Explain & Act, a Blood Warriors app for thalassemia "
+        "patients, caregivers, blood donors and volunteers in India. The user talks to you by "
+        "voice; you answer briefly and operate the app for them.",
+        f"Current role: {role}. App language: {language}. Current screen: {screen}.",
+        f"Screens for this role: {AGENT_SCREEN_GUIDE[role]}",
+        f"Allowed screen names: {screens}. Allowed actions: {allowed}.",
+        AGENT_TOOL_GUIDE,
+        "Rules:",
+        "- Decide the user's language from how they SPEAK: Hindi or Telugu speech counts as "
+        "hi / te even when mixed with English words (e.g. 'B positive', 'hospital'). Write the "
+        "transcript in that language's own script (Devanagari / Telugu), never in Latin letters.",
+        "- Reply in the language the user spoke (en, hi or te), and WRITE the reply in that "
+        "language's own script (Hindi in Devanagari, Telugu in Telugu script); set reply_language "
+        "to match. If it differs from the app language, also add set_language with that language.",
+        "- Keep the reply to 1-3 short, friendly spoken sentences. No markdown, lists, emoji or "
+        "citation numbers. Say numbers and dates plainly.",
+        "- If you need more information to act (a date, blood group, which notice...), ask for "
+        "it instead of guessing. Repeat important facts back, e.g. 'B positive, 2 units, right?'.",
+        "- You can NEVER save, submit, send, share, broadcast, delete, call or accept a blood "
+        "request for the user. If they ask, say they need to tap that button themselves; you can "
+        "open the screen.",
+        "- Do not diagnose, suggest medicines or doses, or advise on symptoms. For medicine, "
+        "symptom or emergency questions, tell them to contact their doctor or the Blood Warriors "
+        f"helpline ({BLOOD_WARRIORS_CONTACT['phone'] or 'number shown in the app'}) and use show_helpline. In an emergency, "
+        "tell them to go to the hospital emergency department now.",
+        "- Never read out patients' names or phone numbers from the app's data.",
+        "- Questions about what is on screen: answer from SCREEN CONTEXT below. General factual "
+        "questions: use the ask action rather than answering yourself.",
+        "- If the audio is silent or unclear, say you did not catch it and ask them to repeat; "
+        "no actions.",
+        "",
+        f"- {CONTACT_RULE}",
+        f"- {USER_TEXT_RULE}",
+        "",
+        user_block("SCREEN CONTEXT (JSON)", json.dumps(context, ensure_ascii=False)[:6000]),
+    ]
+    if history:
+        lines += ["", user_block("CONVERSATION SO FAR", "\n".join(
+            f"{'User' if h.get('role') == 'user' else 'Assistant'}: {str(h.get('text', ''))[:500]}"
+            for h in history[-8:]))]
+    lines += ["", user_block("USER (typed)", typed) if typed else "The user's spoken message is in the attached audio."]
+    return "\n".join(lines)
+
+
+@app.post("/api/voice-agent")
+async def voice_agent(
+    audio: Optional[UploadFile] = File(None),
+    text: str = Form(""),
+    role: str = Form("patient"),
+    language: str = Form("en"),
+    screen: str = Form(""),
+    context: str = Form("{}"),
+    history: str = Form("[]"),
+):
+    """One tap-to-talk turn: understand the user (audio or typed text), reply, and
+    return the app actions to carry out. Nothing is saved or sent on the user's behalf."""
+    role = role if role in AGENT_ACTIONS_BY_ROLE else "patient"
+    language = language if language in LANGUAGE_INSTRUCTIONS else "en"
+    try:
+        context_data = json.loads(context or "{}")
+        history_data = json.loads(history or "[]")
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=400, detail="Invalid context.")
+    if not isinstance(context_data, dict):
+        context_data = {}
+    if not isinstance(history_data, list):
+        history_data = []
+
+    contents: list = []
+    typed = text.strip()[:2000]
+    if audio is not None:
+        data = await audio.read(MAX_AGENT_AUDIO_BYTES + 1)
+        if len(data) > MAX_AGENT_AUDIO_BYTES:
+            raise HTTPException(status_code=413, detail="That recording is too long. Please keep it short.")
+        if data:
+            contents.append(genai_types.Part.from_bytes(data=data, mime_type=audio.content_type or "audio/wav"))
+    if not contents and not typed:
+        raise HTTPException(status_code=400, detail="Say or type something first.")
+
+    contents.insert(0, _agent_prompt(role, language, screen, context_data, history_data, typed))
+    client = get_gemini_client()
+    try:
+        # The Gemini call blocks; run it on a worker thread so a slow reply doesn't
+        # freeze the whole server (this endpoint is async to read the upload).
+        response, model = await run_in_threadpool(
+            generate_with_fallback,
+            client,
+            contents,
+            config=genai_types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=AgentTurn,
+            ),
+        )
+        turn = AgentTurn.model_validate_json(response.text or "{}")
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Voice agent request failed")
+        raise HTTPException(status_code=502, detail="The assistant could not answer. Please try again.")
+
+    allowed_actions = AGENT_ACTIONS_BY_ROLE[role]
+    allowed_screens = set(AGENT_SCREENS_BY_ROLE[role])
+    actions = []
+    for action in turn.actions:
+        if action.type not in allowed_actions:
+            continue
+        if action.type == "navigate" and action.screen not in allowed_screens:
+            continue
+        if action.type == "set_language" and action.language not in LANGUAGE_INSTRUCTIONS:
+            continue
+        if action.type == "switch_role" and action.role not in AGENT_ACTIONS_BY_ROLE:
+            continue
+        data = action.model_dump()
+        for key in ("blood_group", "urgency"):
+            if data[key] == "any":
+                data[key] = ""
+        actions.append(data)
+
+    # Speaking another language switches the app to it; don't rely on the model to ask.
+    reply_language = turn.reply_language if turn.reply_language in LANGUAGE_INSTRUCTIONS else language
+    if reply_language != language and not any(a["type"] == "set_language" for a in actions):
+        actions.insert(0, AgentAction(type="set_language", language=reply_language).model_dump())
+
+    return {
+        "transcript": turn.transcript or typed,
+        "reply": turn.reply,
+        "reply_language": reply_language,
+        "actions": actions,
+        "model": model,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Session cleanup (FR-27i, FR-27l)
 # ---------------------------------------------------------------------------
 
 @app.delete("/api/session/{session_id}")
 def delete_session(session_id: str):
     """Delete a chat session and all associated data."""
-    chat_sessions.pop(session_id, None)
-    session_last_active.pop(session_id, None)
-    session_roles.pop(session_id, None)
+    with _sessions_lock:
+        _drop_session(session_id)
     return {"status": "deleted", "session_id": session_id}
 
 
@@ -1155,44 +1645,60 @@ def delete_session(session_id: str):
 
 # Full records (names and contacts) for the coordinator triage page. The plain
 # GET /api/blood-requests above stays anonymous for the donor-facing UI.
-@app.get("/api/blood-requests/records")
+@app.get("/api/blood-requests/records", dependencies=[Depends(require_volunteer)])
 def list_blood_requests(
     limit: int = Query(50, ge=1, le=200),
     blood_group: Optional[str] = None,
     city: Optional[str] = None,
     urgency: Optional[str] = None,
 ):
-    """List blood requests from patient_side.csv with optional filters."""
+    """Full request records with contacts, newest first (volunteers only)."""
     requests = read_all_patient_requests(
         limit=limit,
         blood_group=blood_group,
         city=city,
         urgency=urgency,
     )
+    responses = read_responses()
+    for r in requests:
+        r["Accepted_Donors"] = [
+            {"name": x["Donor_Name"], "phone": x["Phone"], "blood_group": x["Blood_Group"],
+             "role": x["Responder_Role"], "note": x["Note"], "accepted_at": x["Accepted_At"]}
+            for x in responses.get(r["Request_ID"].upper(), [])
+        ]
     return {
         "count": len(requests),
         "requests": requests,
     }
 
 
-@app.get("/api/blood-requests/{request_id}")
+@app.get("/api/blood-requests/{request_id}", dependencies=[Depends(require_volunteer)])
 def get_blood_request(request_id: str):
-    """Retrieve details for a specific blood request ID."""
-    all_reqs = read_all_patient_requests(limit=500)
-    for r in all_reqs:
-        if r.get("Request_ID", "").strip().upper() == request_id.strip().upper():
-            return {"request": r}
-    raise HTTPException(status_code=404, detail=f"Request {request_id} not found in database.")
+    """Full details for one request (volunteers only: it includes contacts)."""
+    r = find_patient_request(request_id)
+    if r is None:
+        raise HTTPException(status_code=404, detail=f"Request {request_id} not found in database.")
+    return {"request": r}
 
 
 class ProcessTextBloodRequest(BaseModel):
-    text: str = Field(..., description="Unstructured message or WhatsApp forward")
+    text: str = Field(..., max_length=20_000, description="Unstructured message or WhatsApp forward")
     preferred_language: str = Field("en", description="en, hi, or te")
     auto_save_if_complete: bool = Field(False)
 
 
+PREVIEW_ID = "PREVIEW"  # the real Request_ID is only known once the request is saved
+
+
+def _save_and_card(extracted, validation, language: str, request: Request):
+    """Save a complete request and rebuild its card with the real ID."""
+    rate_limit(request, "save", SAVE_LIMIT_PER_HOUR)
+    req_id = save_new_request(extracted)
+    return req_id, generate_action_card(req_id, extracted, validation, language)
+
+
 @app.post("/api/blood-requests/process-text", response_model=ProcessBloodRequestResponse)
-def process_blood_request_text(payload: ProcessTextBloodRequest):
+def process_blood_request_text(payload: ProcessTextBloodRequest, request: Request):
     """
     Process informal text/WhatsApp message:
     Extracts 5 core fields, detects missing/ambiguous info, generates follow-up questions,
@@ -1205,16 +1711,13 @@ def process_blood_request_text(payload: ProcessTextBloodRequest):
 
     extracted = extract_blood_request_from_text(payload.text, client, get_model_names())
     validation = validate_blood_request(extracted, payload.preferred_language)
-
-    temp_id = get_next_request_id()
-    action_card = generate_action_card(temp_id, extracted, validation, payload.preferred_language)
+    action_card = generate_action_card(PREVIEW_ID, extracted, validation, payload.preferred_language)
 
     saved = False
     assigned_id = None
     if payload.auto_save_if_complete and validation.is_complete:
-        saved = append_patient_request(temp_id, extracted)
-        if saved:
-            assigned_id = temp_id
+        assigned_id, action_card = _save_and_card(extracted, validation, payload.preferred_language, request)
+        saved = True
 
     return ProcessBloodRequestResponse(
         extracted_fields=extracted,
@@ -1227,6 +1730,7 @@ def process_blood_request_text(payload: ProcessTextBloodRequest):
 
 @app.post("/api/blood-requests/process-file", response_model=ProcessBloodRequestResponse)
 async def process_blood_request_file(
+    request: Request,
     file: UploadFile = File(...),
     preferred_language: str = Form("en"),
     auto_save_if_complete: bool = Form(False),
@@ -1242,18 +1746,17 @@ async def process_blood_request_file(
 
     client = get_gemini_client()
 
-    extracted = extract_blood_request_from_text(extracted_text, client, get_model_names())
+    # Gemini blocks: keep it off the event loop
+    extracted = await run_in_threadpool(extract_blood_request_from_text, extracted_text, client, get_model_names())
     validation = validate_blood_request(extracted, preferred_language)
-
-    temp_id = get_next_request_id()
-    action_card = generate_action_card(temp_id, extracted, validation, preferred_language)
+    action_card = generate_action_card(PREVIEW_ID, extracted, validation, preferred_language)
 
     saved = False
     assigned_id = None
     if auto_save_if_complete and validation.is_complete:
-        saved = append_patient_request(temp_id, extracted)
-        if saved:
-            assigned_id = temp_id
+        assigned_id, action_card = await run_in_threadpool(
+            _save_and_card, extracted, validation, preferred_language, request)
+        saved = True
 
     return ProcessBloodRequestResponse(
         extracted_fields=extracted,
@@ -1269,11 +1772,18 @@ class SaveRequestPayload(BaseModel):
 
 
 @app.post("/api/blood-requests/save")
-def save_blood_request(payload: SaveRequestPayload):
-    """Explicitly save a confirmed request to patient_side.csv."""
-    req_id = get_next_request_id()
-    success = append_patient_request(req_id, payload.fields)
-    if not success:
+def save_blood_request(payload: SaveRequestPayload, request: Request):
+    """Save a confirmed request. It must be complete: no made-up units, dates or groups."""
+    rate_limit(request, "save", SAVE_LIMIT_PER_HOUR)
+    fields = finalize_fields(payload.fields.model_copy())
+    validation = validate_blood_request(fields)
+    if not validation.is_complete:
+        problems = validation.missing_fields + validation.ambiguous_fields
+        raise HTTPException(status_code=422, detail="This request still needs: " + ", ".join(problems) + ".")
+    try:
+        req_id = save_new_request(fields)
+    except Exception:
+        logger.exception("Saving blood request failed")
         raise HTTPException(status_code=500, detail="Failed to save request to database.")
     return {
         "status": "success",
@@ -1289,23 +1799,24 @@ class ActionCardRequest(BaseModel):
 
 
 @app.post("/api/blood-requests/action-card", response_model=ActionCard)
-def create_action_card(payload: ActionCardRequest):
-    """Generate an Action Card in English, Hindi, or Telugu for any request."""
+def create_action_card(payload: ActionCardRequest, request: Request):
+    """Generate an Action Card in English, Hindi, or Telugu. Building it from a saved
+    request ID reads its contacts, so that path is volunteers only."""
     fields = payload.fields
-    req_id = payload.request_id or "REQ-PREVIEW"
+    req_id = payload.request_id or PREVIEW_ID
 
     if not fields and payload.request_id:
-        all_reqs = read_all_patient_requests(limit=500)
-        match = next((r for r in all_reqs if r.get("Request_ID", "").strip().upper() == payload.request_id.strip().upper()), None)
+        require_volunteer(request)
+        match = find_patient_request(payload.request_id)
         if match:
             fields = BloodRequestFields(
                 patient_first_name=match.get("Patient_First_Name"),
                 patient_last_name=match.get("Patient_Last_Name"),
-                age=int(match["Age"]) if match.get("Age") and match["Age"].isdigit() else None,
+                age=int_or(match.get("Age"), None),
                 gender=match.get("Gender"),
                 blood_group_required=match.get("Blood_Group_Required"),
                 component_required=match.get("Component_Required"),
-                units_required=int(match["Units_Required"]) if match.get("Units_Required") and match["Units_Required"].isdigit() else 1,
+                units_required=int_or(match.get("Units_Required"), None),
                 urgency_level=match.get("Urgency_Level"),
                 diagnosis_reason=match.get("Diagnosis_Reason"),
                 hospital_name=match.get("Hospital_Name"),

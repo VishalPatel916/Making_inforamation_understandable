@@ -1,0 +1,4 @@
+# Tests (offline: no Gemini calls, no real data)
+#   cd backend && ./venv/bin/python -m pytest tests
+-r requirements.txt
+pytest==8.4.2

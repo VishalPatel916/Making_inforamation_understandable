@@ -47,7 +47,7 @@ def parse_front_matter(text: str) -> tuple[dict, str]:
 def render_front_matter(meta: dict) -> str:
     lines = ["---"]
     for key, value in meta.items():
-        if value is None or value == "":
+        if value is None or value == "" or value == []:
             if key == "source_url":
                 lines.append('source_url: ""')
             continue
@@ -184,12 +184,17 @@ class Chunk:
         return f"{head}\n\n{self.text}"
 
 
+# A "word" is letters, plus Devanagari / Telugu vowel signs, which Python's \w does not
+# count as letters (so a clean Hindi sentence used to look like noise and was dropped).
+WORD = re.compile(r"(?:[^\W\d_]|[ऀ-ॿఀ-౿]){2,}[.,;:!?)।]*")
+
+
 def _looks_like_text(text: str) -> bool:
     """Drop OCR noise and number tables: most tokens should be real words."""
     tokens = text.split()
     if len(tokens) < 12:
         return False
-    wordy = sum(1 for t in tokens if re.fullmatch(r"[^\W\d_]{2,}[.,;:!?)]*", t))
+    wordy = sum(1 for t in tokens if WORD.fullmatch(t))
     return wordy / len(tokens) >= 0.5
 
 
@@ -246,12 +251,22 @@ def chunk_document(rel_path: str, text: str) -> list[Chunk]:
     small_doc = sum(len(p.split()) for p, _, _ in paragraphs) < 120
     chunks: list[Chunk] = []
     current: list[tuple[str, int | None, str]] = []
+    # Big documents that are mostly about other topics (the disability gazette covers 21
+    # disabilities) can list `passage_keywords`: only passages mentioning one are kept.
+    keywords = meta.get("passage_keywords") or []
+    if isinstance(keywords, str):
+        keywords = [keywords]
+    keywords = [k.lower() for k in keywords if k]
+
+    def relevant(text_: str) -> bool:
+        lowered = text_.lower()
+        return not keywords or any(k in lowered for k in keywords)
 
     def flush():
         if not current:
             return
         text_ = "\n\n".join(p for p, _, _ in current)
-        if small_doc or _looks_like_text(text_):
+        if (small_doc or _looks_like_text(text_)) and relevant(text_):
             chunks.append(Chunk(
                 doc=rel_path, title=title,
                 source_name=meta.get("source_name", ""),

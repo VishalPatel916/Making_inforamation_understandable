@@ -83,6 +83,7 @@ def convert_uploads(force: bool) -> None:
             "area": info.get("area", "general"),
             "retrieved": str(date.today()),
             "note": info.get("note", ""),
+            "passage_keywords": info.get("passage_keywords", []),
             "generated_from": f"uploads/{path.name}",
             "source_checksum": checksum,
         }
@@ -110,12 +111,20 @@ def convert_uploads(force: bool) -> None:
         )
         print(f"  -> documents/{target.name}: {len(body.split())} words {stats} in {time.time() - started:.0f}s")
 
-    # Remove conversions whose upload was deleted.
+    # Remove conversions whose upload was deleted on purpose. The PDFs are not in git, so
+    # on a fresh clone they are simply absent: a document whose upload is still listed in
+    # metadata.json is kept (its converted text is committed), not deleted.
+    listed = {name for name in all_meta if not name.startswith("_")}
     for old in DOCUMENTS.glob("*.md"):
         meta, _ = parse_front_matter(old.read_text(encoding="utf-8"))
-        if meta.get("generated_from") and old.name not in produced:
-            old.unlink()
-            print(f"removed {old.name} (upload deleted)")
+        source = Path(meta.get("generated_from", "")).name
+        if not source or old.name in produced:
+            continue
+        if source in listed:
+            print(f"kept {old.name} (uploads/{source} is not on this computer)")
+            continue
+        old.unlink()
+        print(f"removed {old.name} (upload deleted)")
 
 
 def knowledge_files() -> list[Path]:
@@ -126,6 +135,33 @@ def knowledge_files() -> list[Path]:
             continue
         files.append(path)
     return files
+
+
+def seed_cache_from_index(cache: dict, prefix: str) -> int:
+    """Add the vectors of the current index to the embedding cache (keyed like new ones)."""
+    meta_path, chunks_path = INDEX / "meta.json", INDEX / "chunks.jsonl"
+    emb_path, mask_path = INDEX / "embeddings.npy", INDEX / "embedded_mask.npy"
+    if not (meta_path.exists() and chunks_path.exists() and emb_path.exists()):
+        return 0
+    meta = json.loads(meta_path.read_text())
+    if meta.get("embedding_model") != embeddings.EMBED_MODEL or meta.get("embedding_dims") != embeddings.EMBED_DIMS:
+        return 0
+    old = [json.loads(line) for line in chunks_path.read_text(encoding="utf-8").splitlines() if line]
+    vectors = np.load(emb_path)
+    mask = np.load(mask_path) if mask_path.exists() else np.ones(len(old), bool)
+    if len(old) != len(vectors) or len(old) != len(mask):
+        return 0
+    added = 0
+    for chunk, vec, has_vec in zip(old, vectors, mask):
+        if not has_vec:
+            continue
+        title, heading = chunk["title"], chunk.get("heading", "")
+        head = title + (f" — {heading}" if heading and heading != title else "")
+        key = hashlib.sha1((prefix + f"{head}\n\n{chunk['text']}").encode()).hexdigest()
+        if key not in cache:
+            cache[key] = np.asarray(vec, dtype=np.float32)
+            added += 1
+    return added
 
 
 def build_index(embed: bool) -> None:
@@ -151,6 +187,11 @@ def build_index(embed: bool) -> None:
                 cache = dict(zip(keys, vecs))
 
         prefix = f"{embeddings.EMBED_MODEL}:{embeddings.EMBED_DIMS}:"
+        # The committed index already holds vectors; reuse them so a fresh clone (which
+        # has no embed_cache files) never throws vectors away or re-embeds everything.
+        seeded = seed_cache_from_index(cache, prefix)
+        if seeded:
+            print(f"reused {seeded} vectors from the existing index")
         keys = [hashlib.sha1((prefix + c.embed_text()).encode()).hexdigest() for c in chunks]
         missing = [i for i, key in enumerate(keys) if key not in cache]
         # Smaller documents first: the free tier allows ~1000 passages a day, so short,

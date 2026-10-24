@@ -25,4 +25,4 @@ After donating blood:
 - Avoid heavy lifting or exercise for 24 hours
 - Eat iron-rich foods: spinach, dates, jaggery, eggs, meat
 - If you feel dizzy, lie down and raise your feet
-- The body replaces the donated blood within 24-48 hours
+- The body replaces the fluid part of the blood within 24-48 hours; red blood cells take several weeks to be replaced

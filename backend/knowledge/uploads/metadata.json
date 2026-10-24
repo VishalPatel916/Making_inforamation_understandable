@@ -1,5 +1,5 @@
 {
-  "_help": "Optional details for files in this folder, keyed by file name. Missing fields use defaults: title = file name, roles = [patient, donor], area = general, source_name = 'Uploaded document'. ocr_lang is a Tesseract language list (default eng+hin).",
+  "_help": "Optional details for files in this folder, keyed by file name. Missing fields use defaults: title = file name, roles = [patient, donor], area = general, source_name = 'Uploaded document'. ocr_lang is a Tesseract language list (default eng+hin). passage_keywords (optional) keeps only passages that mention one of the words, for big documents that are mostly about other topics.",
 
   "untitled - NHM-1.pdf": {
     "slug": "nhm-guidelines-hemoglobinopathies",
@@ -65,6 +65,7 @@
     "source_url": "https://www.thalassemicsindia.org/pdf/links/The-gazzette.pdf",
     "roles": ["patient"],
     "area": "government-services",
-    "note": "Hindi text in this PDF's text layer uses a legacy font encoding and may be garbled; scanned pages were OCR'd."
+    "note": "Hindi text in this PDF's text layer uses a legacy font encoding and may be garbled; scanned pages were OCR'd.",
+    "passage_keywords": ["thalass", "haemoglobin", "hemoglobin", "sickle", "haemophil", "hemophil", "blood disorder", "थैलेसीमिया", "रक्त"]
   }
 }

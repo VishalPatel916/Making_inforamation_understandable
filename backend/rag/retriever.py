@@ -1,6 +1,7 @@
 """
 Hybrid retrieval over the knowledge index: BM25 keyword search + Gemini
-embedding search, fused with Reciprocal Rank Fusion and filtered by role.
+embedding search, fused with Reciprocal Rank Fusion (optionally filtered by role;
+the app searches everything).
 """
 
 from __future__ import annotations
@@ -8,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import os
 import re
 import threading
 from collections import Counter, defaultdict
@@ -18,6 +20,16 @@ from typing import Callable
 import numpy as np
 
 logger = logging.getLogger("uvicorn.error")
+
+# Embedding votes count more than keyword votes in the fusion: they match meaning
+# (paraphrases, Hindi/Telugu), while BM25 can be swayed by common words like "blood".
+DENSE_WEIGHT = float(os.getenv("RAG_DENSE_WEIGHT", "2.0"))
+# The best embedding matches are always kept, even if keyword search missed them.
+DENSE_PINNED = int(os.getenv("RAG_DENSE_PINNED", "2"))
+RRF_K = 60
+# Passages less similar than this to the question are not used. Measured on this index:
+# unrelated questions ("capital of France") top out around 0.54, real ones start near 0.67.
+MIN_SIMILARITY = float(os.getenv("RAG_MIN_SIMILARITY", "0.58"))
 
 STOPWORDS = set("""
 a an and are as at be been but by can do does for from has have how i if in into is it its
@@ -143,7 +155,11 @@ class KnowledgeIndex:
     # -- search ------------------------------------------------------------
 
     def search(self, query: str, role: str | None = None, k: int = 6,
-               per_doc: int = 2, candidates: int = 50) -> list[Passage]:
+               per_doc: int = 2, candidates: int = 50,
+               dense_weight: float | None = None, pinned: int | None = None,
+               min_similarity: float | None = None) -> list[Passage]:
+        dense_weight = DENSE_WEIGHT if dense_weight is None else dense_weight
+        pinned = DENSE_PINNED if pinned is None else pinned
         self._maybe_reload()
         if not self.chunks or not query.strip():
             return []
@@ -154,52 +170,88 @@ class KnowledgeIndex:
         if not allowed.any():
             return []
 
-        rankings: list[np.ndarray] = []
+        # (ranking, weight) pairs for the fusion
+        rankings: list[tuple[np.ndarray, float]] = []
 
         sparse = self.bm25.scores(tokenize(query))
         sparse[~allowed] = -1
         top_sparse = np.argsort(-sparse)[:candidates]
-        rankings.append(top_sparse[sparse[top_sparse] > 0])
+        top_sparse = top_sparse[sparse[top_sparse] > 0]
+        rankings.append((top_sparse, 1.0))
 
         similarity = np.zeros(len(self.chunks), dtype=np.float32)
+        top_dense = np.array([], dtype=int)
+        have_vector = False  # embedding search ran (an all-zero similarity still counts)
         if self.embeddings is not None:
             vector = self.embed_query(query)
             if vector is not None:
+                have_vector = True
                 q = np.asarray(vector, dtype=np.float32)
                 q /= np.linalg.norm(q) or 1.0
                 similarity = self.embeddings @ q
                 dense = similarity.copy()
                 dense[~(allowed & self.embedded)] = -2
                 top_dense = np.argsort(-dense)[:candidates]
-                rankings.append(top_dense[dense[top_dense] > -2])
+                top_dense = top_dense[dense[top_dense] > -2]
+                rankings.append((top_dense, dense_weight))
                 # While some passages are not embedded yet, let their keyword rank
                 # stand in for the missing embedding vote so they aren't outranked
                 # just for lacking a vector.
                 if not self.embedded.all():
-                    rankings.append(np.array(
-                        [i for i in rankings[0] if not self.embedded[i]], dtype=int
-                    ))
+                    rankings.append((np.array(
+                        [i for i in top_sparse if not self.embedded[i]], dtype=int
+                    ), dense_weight))
 
-        # Reciprocal Rank Fusion.
+        # Weighted Reciprocal Rank Fusion.
         fused: dict[int, float] = defaultdict(float)
-        for ranking in rankings:
+        for ranking, weight in rankings:
             for rank, idx in enumerate(ranking):
-                fused[int(idx)] += 1.0 / (60 + rank)
+                fused[int(idx)] += weight / (RRF_K + rank)
 
-        results: list[Passage] = []
+        # Pick the passages: the top embedding matches first (so keyword search can't
+        # push them out), then the best fused scores, at most `per_doc` per document.
+        chosen: list[int] = []
         per_doc_count: Counter = Counter()
-        for idx, score in sorted(fused.items(), key=lambda kv: -kv[1]):
+        # With embeddings, nothing below the similarity floor is used, so an unrelated
+        # question gets no passages ("the platform has no information on this").
+        # Keyword-only search (no embeddings) has no comparable score, so no floor.
+        floor = MIN_SIMILARITY if (min_similarity is None) else min_similarity
+        use_floor = have_vector
+
+        def take(idx: int) -> None:
+            doc = self.chunks[idx]["doc"]
+            if idx in chosen or per_doc_count[doc] >= per_doc or len(chosen) >= k:
+                return
+            if use_floor and similarity[idx] < floor:
+                return
+            per_doc_count[doc] += 1
+            chosen.append(idx)
+
+        for idx in top_dense[:pinned]:
+            take(int(idx))
+        for idx, _ in sorted(fused.items(), key=lambda kv: -kv[1]):
+            take(idx)
+        # The candidate lists can run out when a few big documents fill them (the
+        # per-document limit then skips most); keep going down the full rankings.
+        if len(chosen) < k:
+            backfill = similarity if have_vector else sparse
+            for idx in np.argsort(-backfill):
+                if len(chosen) >= k:
+                    break
+                if allowed[idx] and backfill[idx] > 0:
+                    take(int(idx))
+                    fused.setdefault(int(idx), 0.0)
+
+        # Number the final six best-first, by fused score.
+        chosen.sort(key=lambda i: -fused[i])
+        results: list[Passage] = []
+        for idx in chosen:
             chunk = self.chunks[idx]
-            if per_doc_count[chunk["doc"]] >= per_doc:
-                continue
-            per_doc_count[chunk["doc"]] += 1
             results.append(Passage(
                 id=idx, doc=chunk["doc"], title=chunk["title"],
                 source_name=chunk["source_name"], source_url=chunk["source_url"],
                 page=chunk.get("page"), heading=chunk.get("heading", ""),
                 text=chunk["text"], note=chunk.get("note", ""),
-                score=score, similarity=float(similarity[idx]),
+                score=fused[idx], similarity=float(similarity[idx]),
             ))
-            if len(results) >= k:
-                break
         return results
