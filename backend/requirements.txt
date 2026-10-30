@@ -6,6 +6,9 @@ pydantic==2.14.1
 python-dotenv==1.2.4
 google-genai==2.30.1
 
+# Neon PostgreSQL (HTTP SQL endpoint — works over port 443, no port 5432 needed)
+# requests is already listed below; psycopg2 is NOT needed.
+
 # Document text extraction / OCR (also needs system packages: poppler-utils, tesseract-ocr,
 # tesseract-ocr-hin, tesseract-ocr-tel)
 pypdf==6.20.1

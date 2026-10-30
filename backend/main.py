@@ -70,6 +70,13 @@ except ImportError:
         DATA_DIR,
     )
 
+# auth.py — Shubhi's module (login portal + database)
+# Same try/except so the server works from backend/ or the repo root.
+try:
+    from backend.auth import auth_router
+except ImportError:
+    from auth import auth_router
+
 # Resolve relative to this file so the server works from any working directory.
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
@@ -169,6 +176,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Register authentication routes (POST /api/auth/register, /login, /logout; GET /api/auth/me)
+app.include_router(auth_router)
 
 MAX_FILE_SIZE = 10 * 1024 * 1024
 
