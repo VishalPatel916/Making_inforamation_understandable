@@ -1,0 +1,55 @@
+Hospital_Name,City_District,State,Pincode,Latitude,Longitude,Location_Precision
+AIIMS,New Delhi,Delhi,110029,28.56686,77.20781,hospital
+Fortis Hospital,Mumbai,Maharashtra,400078,19.16279,72.94198,hospital
+Manipal Hospital,Bangalore,Karnataka,560017,12.98821,77.59216,hospital
+Apollo Hospital,Hyderabad,Telangana,500033,17.49414,78.40317,hospital
+KEM Hospital,Pune,Maharashtra,411011,18.52047,73.86762,hospital
+Tata Memorial,Mumbai,Maharashtra,400012,19.03665,72.91005,hospital
+Care Hospital,Hyderabad,Telangana,500001,17.41253,78.4504,hospital
+Safdarjung Hospital,South Delhi,Delhi,110029,28.56734,77.20497,hospital
+Max Hospital,Noida,Uttar Pradesh,201301,28.57421,77.323,hospital
+Rainbow Childrens,Hyderabad,Telangana,500034,17.49979,78.38415,hospital
+Medanta,Gurgaon,Haryana,122001,28.46353,77.09453,hospital
+St. Johns Hospital,Bangalore,Karnataka,560034,12.9289,77.61525,hospital
+Global Hospital,Chennai,Tamil Nadu,600100,12.90601,80.20727,hospital
+Rajiv Gandhi Cancer,North Delhi,Delhi,110085,28.71641,77.1109,hospital
+KGMU,Lucknow,Uttar Pradesh,226003,26.8381,80.9346,city
+SGS Hospital,Mysore,Karnataka,570004,12.30518,76.65536,city
+Ruby Hall Clinic,Pune,Maharashtra,411001,18.53272,73.87775,hospital
+AIG Hospitals,Hyderabad,Telangana,500032,17.44318,78.36601,hospital
+Ganga Hospital,Coimbatore,Tamil Nadu,641043,11.02614,76.95249,hospital
+Fortis Escorts,South Delhi,Delhi,110025,28.49926,77.17436,city
+Lilavati Hospital,Mumbai,Maharashtra,400050,19.05094,72.82917,hospital
+Fernandez Hospital,Hyderabad,Telangana,500029,17.39822,78.48306,hospital
+Victoria Hospital,Bangalore,Karnataka,560002,12.9635,77.57371,hospital
+Narayana Hrudayalaya,Bangalore,Karnataka,560099,12.92376,77.65083,hospital
+Asian Heart Institute,Mumbai,Maharashtra,400051,19.06536,72.86088,hospital
+Artemis Hospital,Gurgaon,Haryana,122001,28.43113,77.07182,hospital
+JIPMER,Puducherry,Puducherry,605006,11.95106,79.80053,hospital
+Apollo Greams Road,Chennai,Tamil Nadu,600006,13.08009,80.2808,city
+Max Super Speciality,South Delhi,Delhi,110017,28.49926,77.17436,city
+RML Hospital,New Delhi,Delhi,110001,28.6139,77.20901,city
+Yashoda Hospital,Hyderabad,Telangana,500082,17.42456,78.45694,hospital
+Deenanath Mangeshkar,Pune,Maharashtra,411004,18.50185,73.8328,hospital
+KIMS,Hyderabad,Telangana,500003,17.37026,78.50054,hospital
+Kidwai Memorial,Bangalore,Karnataka,560029,12.93643,77.59817,hospital
+Sion Hospital,Mumbai,Maharashtra,400022,19.03484,72.85823,hospital
+Cloudnine Hospital,Bangalore,Karnataka,560052,12.88329,77.55009,hospital
+NIMS,Hyderabad,Telangana,500082,17.42313,78.45466,hospital
+Kalawati Saran,New Delhi,Delhi,110001,28.63577,77.21107,hospital
+Manipal Hospital,Dwarka,Delhi,110075,28.59292,77.06376,hospital
+Hinduja Hospital,Mumbai,Maharashtra,400016,19.03322,72.83823,hospital
+SMS Hospital,Jaipur,Rajasthan,302004,26.98064,75.76135,hospital
+Aster CMI,Bangalore,Karnataka,560092,13.05456,77.59165,hospital
+MIOT Hospital,Chennai,Tamil Nadu,600089,13.02242,80.18619,hospital
+Batra Hospital,South Delhi,Delhi,110062,28.5136,77.24562,hospital
+KIMS,Trivandrum,Kerala,695029,8.51366,76.90932,hospital
+Safilguda Hospital,Hyderabad,Telangana,500056,17.36059,78.47406,city
+DDU Hospital,West Delhi,Delhi,110064,28.64097,77.09498,city
+Escorts Hospital,Kanpur,Uttar Pradesh,208001,26.46091,80.32176,city
+Fortis Hospital,Bangalore,Karnataka,560076,13.00221,77.5491,hospital
+Osmania Hospital,Hyderabad,Telangana,500012,17.37295,78.47427,hospital
+Breach Candy,Mumbai,Maharashtra,400026,18.97144,72.80515,hospital
+Max Hospital,Saket,Delhi,110017,28.52763,77.21164,hospital
+Apollo Hospital,Chennai,Tamil Nadu,600006,13.08257,80.27103,hospital
+Cloudnine Hospital,Pune,Maharashtra,411016,18.52137,73.85451,city
