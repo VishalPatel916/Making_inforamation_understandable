@@ -73,9 +73,14 @@ except ImportError:
 # auth.py — Shubhi's module (login portal + database)
 # Same try/except so the server works from backend/ or the repo root.
 try:
-    from backend.auth import auth_router
+    from backend.auth import auth_router, find_donor_accounts, require_user
+    from backend import notifications
 except ImportError:
-    from auth import auth_router
+    from auth import auth_router, find_donor_accounts, require_user
+    import notifications
+
+# Blood request alerts also reach donors who signed up through /api/auth.
+notifications.account_lookup = find_donor_accounts
 
 # Resolve relative to this file so the server works from any working directory.
 load_dotenv(Path(__file__).resolve().parent / ".env")
@@ -900,11 +905,15 @@ def blood_requests():
     which the page hides unless asked. Malformed rows are skipped, not fatal."""
     rows = read_request_rows()
     accepted = read_responses()
+    status_log = notifications.read_status_log()
     today = date.today()
 
     requests_out = []
     for row in rows:
         due = iso_date(row["Required_By_Date"])
+        history = status_log.get(row["Request_ID"].upper(), [])
+        if history and history[-1]["Status"] in notifications.FINAL_STATUSES:
+            continue  # fulfilled or closed by Blood Warriors: donors no longer need to see it
         requests_out.append({
             "id": row["Request_ID"],
             "blood_group": row["Blood_Group_Required"],
@@ -995,26 +1004,53 @@ def accept_blood_request(request_id: str, payload: AcceptRequest, request: Reque
     if len(re.sub(r"\D", "", phone)) < 10:
         raise HTTPException(status_code=400, detail="Please enter a valid phone number.")
 
+    req = open_request_or_error(request_id)
+    row, accepted = record_acceptance(req, payload.name, phone, payload.blood_group, payload.role, payload.note)
+    units = int_or(req.get("Units_Required"))
+    return {
+        "status": "accepted",
+        "response_id": row["Response_ID"],
+        "request_id": req["Request_ID"],
+        "accepted": accepted,
+        "units": units,
+        "compatible": blood_group_match(payload.blood_group, req["Blood_Group_Required"], req.get("Component_Required", "")),
+        "message": "Thank you! Blood Warriors will call you to confirm the time and place.",
+    }
+
+
+def open_request_or_error(request_id: str) -> dict:
+    """The request row, or 404 when it is gone / 409 when its date passed or it was closed."""
     req = find_patient_request(request_id)
     if req is None:
         raise HTTPException(status_code=404, detail="This blood request no longer exists.")
     due = iso_date(req["Required_By_Date"])
     if due and due < date.today():
         raise HTTPException(status_code=409, detail="This request's date has passed. Please choose another request.")
-    req_id = req["Request_ID"]
+    if notifications.is_closed(req["Request_ID"]):
+        raise HTTPException(status_code=409, detail="Blood Warriors has closed this request. Thank you for offering!")
+    return req
 
+
+def record_acceptance(req: dict, name: str, phone: str, blood_group: str, role: str, note: str = "",
+                      allow_existing: bool = False) -> tuple[dict, int]:
+    """Append an "I can donate" row for this request. Returns (row, accepted count).
+    The same phone twice is a 409, unless allow_existing (then the earlier row is kept)."""
+    req_id = req["Request_ID"]
     with _responses_lock:
         existing = read_responses().get(req_id.upper(), [])
-        if any(re.sub(r"\D", "", r["Phone"])[-10:] == re.sub(r"\D", "", phone)[-10:] for r in existing):
+        same = [r for r in existing if re.sub(r"\D", "", r["Phone"])[-10:] == re.sub(r"\D", "", phone)[-10:]]
+        if same:
+            if allow_existing:
+                return same[0], len(existing)
             raise HTTPException(status_code=409, detail="You have already accepted this request. Thank you!")
         row = {
             "Response_ID": f"RSP-{uuid.uuid4().hex[:8].upper()}",
             "Request_ID": req_id,
-            "Donor_Name": payload.name.strip(),
+            "Donor_Name": name.strip(),
             "Phone": phone,
-            "Blood_Group": payload.blood_group,
-            "Responder_Role": payload.role,
-            "Note": payload.note.strip().replace("\n", " "),
+            "Blood_Group": blood_group,
+            "Responder_Role": role,
+            "Note": note.strip().replace("\n", " "),
             "Accepted_At": time.strftime("%Y-%m-%dT%H:%M:%S"),
         }
         REQUEST_RESPONSES_CSV.parent.mkdir(parents=True, exist_ok=True)
@@ -1024,17 +1060,109 @@ def accept_blood_request(request_id: str, payload: AcceptRequest, request: Reque
             if new_file:
                 writer.writeheader()
             writer.writerow({k: csv_safe(v) for k, v in row.items()})
+    return row, len(existing) + 1
 
-    accepted = len(existing) + 1
-    units = int_or(req.get("Units_Required"))
+
+# ---------------------------------------------------------------------------
+# Donor inbox: requests in the donor's city for their blood group
+# ---------------------------------------------------------------------------
+
+def notify_matching_donors(req_id: str) -> Optional[dict]:
+    """Alert matching donors and the NGO dashboard. Never makes saving fail."""
+    try:
+        req = find_patient_request(req_id)
+        return notifications.dispatch_request(req) if req else None
+    except Exception:
+        logger.exception("Notifying donors for %s failed", req_id)
+        return None
+
+
+def donor_view(n: dict, req: Optional[dict], today: date, closed_ids: Optional[set] = None) -> dict:
+    """What a donor sees: the need and the hospital, never the patient's name or phone."""
+    req = req or {}
+    due = iso_date(req.get("Required_By_Date", ""))
+    if closed_ids is None:
+        closed = notifications.is_closed(n["Request_ID"])
+    else:
+        closed = n["Request_ID"].upper() in closed_ids
     return {
-        "status": "accepted",
-        "response_id": row["Response_ID"],
-        "request_id": req_id,
+        "id": n["Notification_ID"],
+        "request_id": n["Request_ID"],
+        "status": n["Status"],
+        "note": n["Note"],
+        "notified_at": n["Created_At"],
+        "responded_at": n["Responded_At"],
+        "blood_group": req.get("Blood_Group_Required") or n["Blood_Group"],
+        "component": req.get("Component_Required", ""),
+        "units": int_or(req.get("Units_Required")),
+        "urgency": req.get("Urgency_Level", ""),
+        "hospital": req.get("Hospital_Name", ""),
+        "city": req.get("City_District") or n["City"],
+        "state": req.get("State", ""),
+        "required_by": req.get("Required_By_Date", ""),
+        "expired": bool(due and due < today),
+        "closed": closed or not req,
+    }
+
+
+def closed_request_ids() -> set:
+    return {rid for rid, h in notifications.read_status_log().items()
+            if h and h[-1]["Status"] in notifications.FINAL_STATUSES}
+
+
+@app.get("/api/donor/notifications")
+def donor_notifications(user: dict = Depends(require_user)):
+    """Blood requests sent to the signed-in donor, newest first."""
+    if user["role"] != "donor":
+        raise HTTPException(status_code=403, detail="Only donor accounts receive blood requests.")
+    requests_by_id = {r["Request_ID"].upper(): r for r in read_request_rows()}
+    closed = closed_request_ids()
+    today = date.today()
+    items = [donor_view(n, requests_by_id.get(n["Request_ID"].upper()), today, closed)
+             for n in notifications.notifications_for_user(user)]
+    return {
+        "notifications": items,
+        "pending": sum(1 for i in items if i["status"] == "pending" and not i["expired"] and not i["closed"]),
+        "user": {"name": user["name"], "blood_group": user["blood_group"], "city": user.get("city", "")},
+    }
+
+
+class DonorResponse(BaseModel):
+    action: Literal["accept", "decline"]
+    note: str = Field(default="", max_length=300)
+
+
+@app.post("/api/donor/notifications/{notification_id}/respond")
+def respond_to_notification(notification_id: str, payload: DonorResponse, request: Request,
+                            user: dict = Depends(require_user)):
+    """A donor accepts or declines a blood request from their inbox."""
+    if user["role"] != "donor":
+        raise HTTPException(status_code=403, detail="Only donor accounts can respond to blood requests.")
+    rate_limit(request, "accept", ACCEPT_LIMIT_PER_HOUR)
+    mine = next((n for n in notifications.notifications_for_user(user)
+                 if n["Notification_ID"].upper() == notification_id.strip().upper()), None)
+    if mine is None:
+        raise HTTPException(status_code=404, detail="This notification was not found.")
+    req = open_request_or_error(mine["Request_ID"])
+    try:
+        updated, _ = notifications.respond(notification_id, user, payload.action, payload.note)
+    except notifications.NotFound:
+        raise HTTPException(status_code=404, detail="This notification was not found.")
+    except notifications.Conflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+    accepted = len(read_responses().get(req["Request_ID"].upper(), []))
+    if payload.action == "accept":
+        _, accepted = record_acceptance(req, user["name"], user["phone"], user["blood_group"], "donor",
+                                        payload.note, allow_existing=True)
+    return {
+        "status": updated["Status"],
+        "notification": donor_view(updated, req, date.today()),
         "accepted": accepted,
-        "units": units,
-        "compatible": blood_group_match(payload.blood_group, req["Blood_Group_Required"], req.get("Component_Required", "")),
-        "message": "Thank you! Blood Warriors will call you to confirm the time and place.",
+        "units": int_or(req.get("Units_Required")),
+        "message": ("Thank you! Blood Warriors will call you to confirm the time and place."
+                    if payload.action == "accept" else
+                    "Thanks for letting us know. Blood Warriors will ask other donors."),
     }
 
 
@@ -1661,25 +1789,94 @@ def list_blood_requests(
     blood_group: Optional[str] = None,
     city: Optional[str] = None,
     urgency: Optional[str] = None,
+    status: Optional[str] = None,
 ):
-    """Full request records with contacts, newest first (volunteers only)."""
+    """Full request records with contacts, donor alerts and status, newest first
+    (volunteers only)."""
     requests = read_all_patient_requests(
-        limit=limit,
+        limit=200 if status else limit,
         blood_group=blood_group,
         city=city,
         urgency=urgency,
     )
     responses = read_responses()
+    alerts = notifications.notifications_by_request()
+    status_log = notifications.read_status_log()
+    out = []
     for r in requests:
+        rid = r["Request_ID"].upper()
         r["Accepted_Donors"] = [
             {"name": x["Donor_Name"], "phone": x["Phone"], "blood_group": x["Blood_Group"],
              "role": x["Responder_Role"], "note": x["Note"], "accepted_at": x["Accepted_At"]}
-            for x in responses.get(r["Request_ID"].upper(), [])
+            for x in responses.get(rid, [])
         ]
+        notes = alerts.get(rid, [])
+        history = status_log.get(rid, [])
+        r["Status"] = notifications.effective_status(history, notes)
+        r["Status_History"] = history
+        r["Is_New"] = (not any(h["Updated_By"] != "system" for h in history)
+                       and any(notifications.is_recent(h["Updated_At"]) for h in history[:1]))
+        summary = whatsapp_summary(r)
+        r["Notifications"] = {
+            **notifications.counts(notes),
+            "donors": [
+                {"id": n["Notification_ID"], "name": n["Donor_Name"], "phone": n["Phone"],
+                 "blood_group": n["Blood_Group"], "city": n["City"], "source": n["Source"],
+                 "status": n["Status"], "note": n["Note"], "notified_at": n["Created_At"],
+                 "responded_at": n["Responded_At"],
+                 "eligible_hint": {"yes": True, "no": False}.get(n["Eligible_Hint"]),
+                 "whatsapp": notifications.whatsapp_link(n["Phone"], summary)}
+                for n in notes
+            ],
+        }
+        if status and r["Status"].lower() != status.strip().lower():
+            continue
+        out.append(r)
+        if len(out) >= limit:
+            break
     return {
-        "count": len(requests),
-        "requests": requests,
+        "count": len(out),
+        "requests": out,
     }
+
+
+def whatsapp_summary(r: dict) -> str:
+    """Message a volunteer can send a matched donor (no patient phone in it)."""
+    parts = [f"Blood Warriors: {r.get('Blood_Group_Required', '')} {r.get('Component_Required', '') or 'blood'}"
+             f" needed ({r.get('Units_Required', '?')} unit(s))",
+             f"at {r.get('Hospital_Name', '')}, {r.get('City_District', '')}"]
+    if r.get("Required_By_Date"):
+        parts.append(f"by {r['Required_By_Date']}")
+    return " ".join(p for p in parts if p).strip() + f". Request {r['Request_ID']}. Can you donate? Please reply."
+
+
+class StatusUpdate(BaseModel):
+    status: Literal["Open", "Fulfilled", "Closed"]
+    note: str = Field(default="", max_length=300)
+
+
+@app.post("/api/blood-requests/{request_id}/status", dependencies=[Depends(require_volunteer)])
+def update_request_status(request_id: str, payload: StatusUpdate):
+    """Blood Warriors marks a request fulfilled or closed (or reopens it)."""
+    req = find_patient_request(request_id)
+    if req is None:
+        raise HTTPException(status_code=404, detail=f"Request {request_id} not found.")
+    notifications.log_status(req["Request_ID"], payload.status, payload.note, by="volunteer")
+    return {"request_id": req["Request_ID"], "status": notifications.request_status(req["Request_ID"])}
+
+
+@app.post("/api/blood-requests/{request_id}/notify", dependencies=[Depends(require_volunteer)])
+def renotify_request(request_id: str):
+    """Alert matching donors again (only those not alerted yet), e.g. for older requests
+    or donors who signed up after the request was made."""
+    req = find_patient_request(request_id)
+    if req is None:
+        raise HTTPException(status_code=404, detail=f"Request {request_id} not found.")
+    if notifications.is_closed(req["Request_ID"]):
+        raise HTTPException(status_code=409, detail="This request is closed. Reopen it first.")
+    result = notifications.dispatch_request(req)
+    result["status"] = notifications.request_status(req["Request_ID"])
+    return result
 
 
 @app.get("/api/blood-requests/{request_id}", dependencies=[Depends(require_volunteer)])
@@ -1704,6 +1901,7 @@ def _save_and_card(extracted, validation, language: str, request: Request):
     """Save a complete request and rebuild its card with the real ID."""
     rate_limit(request, "save", SAVE_LIMIT_PER_HOUR)
     req_id = save_new_request(extracted)
+    notify_matching_donors(req_id)
     return req_id, generate_action_card(req_id, extracted, validation, language)
 
 
@@ -1795,10 +1993,14 @@ def save_blood_request(payload: SaveRequestPayload, request: Request):
     except Exception:
         logger.exception("Saving blood request failed")
         raise HTTPException(status_code=500, detail="Failed to save request to database.")
+    alert = notify_matching_donors(req_id) or {}
     return {
         "status": "success",
         "request_id": req_id,
-        "message": f"Blood request saved successfully as {req_id}."
+        "message": f"Blood request saved successfully as {req_id}.",
+        "notified_donors": alert.get("notified", 0),
+        "city": fields.city_district,
+        "blood_group": fields.blood_group_required,
     }
 
 

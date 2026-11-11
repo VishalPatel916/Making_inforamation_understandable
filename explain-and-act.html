@@ -828,6 +828,42 @@ textarea {
   border-radius: 10px;
 }
 
+/* Donor inbox and NGO alert tracking */
+.nav-badge {
+  position: absolute;
+  top: 2px;
+  right: 50%;
+  margin-right: -22px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--cri);
+  color: #fff;
+  font: 700 11px/18px "Plus Jakarta Sans", sans-serif;
+  font-style: normal;
+}
+.inbox-item {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.inbox-item:first-of-type { border-top: 0; }
+.inbox-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.inbox-actions .cta { width: auto; margin: 0; padding: 8px 16px; font-size: 14px; }
+.alert-donors {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin-top: 6px;
+}
+.alert-donors td { padding: 6px 4px; border-top: 1px solid var(--line); vertical-align: top; }
+.alert-wrap { overflow-x: auto; }
+
 /* Tabs & Guide */
 .tabs {
   display: flex;
@@ -1546,6 +1582,9 @@ textarea.inp { min-height: 110px; }
     <button class="cta" data-go="d-elig" id="btnStartEligCheck">Check If You Can Donate Blood →</button>
   </div>
 
+  <!-- Blood requests sent to this donor (same city + blood group), GET /api/donor/notifications -->
+  <div class="card" id="donInbox" aria-live="polite"></div>
+
   <!-- Impact stats -->
   <div class="donor-stat-grid">
     <div class="donor-stat-card">
@@ -1872,6 +1911,14 @@ textarea.inp { min-height: 110px; }
         <label class="lbl" for="cCity" style="margin-top:0" id="cCityLabel">City / district</label>
         <input class="inp" id="cCity" type="search" placeholder="Search city…">
       </div>
+      <div>
+        <label class="lbl" for="cStatus" style="margin-top:0" id="cStatusLabel">Status</label>
+        <select class="inp" id="cStatus">
+          <option value="">All</option>
+          <option>New</option><option>Donors notified</option><option>No donors found</option>
+          <option>Donor accepted</option><option>Fulfilled</option><option>Closed</option>
+        </select>
+      </div>
     </div>
     <small style="color:var(--mut);display:block;margin-top:10px" id="cCount"></small>
   </div>
@@ -1897,7 +1944,7 @@ textarea.inp { min-height: 110px; }
     </div>
     <!-- Donor Row (5 tabs) -->
     <div class="row hide" id="donorNavRow">
-      <button data-go="d-home" id="navDonHome"><span>🩸</span><b id="navDonHomeText">Home</b></button>
+      <button data-go="d-home" id="navDonHome" style="position:relative"><span>🩸</span><b id="navDonHomeText">Home</b><i class="nav-badge hide" id="navDonBadge" aria-label="New blood requests for you"></i></button>
       <button data-go="2" id="navDonAsk"><span>💬</span><b id="navDonAskText">Ask</b></button>
       <button data-go="d-elig" id="navDonElig"><span>📋</span><b id="navDonEligText">Eligibility</b></button>
       <button data-go="d-calc" id="navDonCalc"><span>📅</span><b id="navDonCalcText">Next Date</b></button>
@@ -1945,6 +1992,54 @@ textarea.inp { min-height: 110px; }
         <span id="accConsentText"></span>
       </label>
       <button class="cta" id="accSubmit" type="submit"></button>
+    </form>
+  </div>
+</div>
+
+<!-- =======================================================================
+     DONOR SIGN-IN (POST /api/auth/login, /api/auth/register)
+     Signed-in donors get blood requests for their group in their city
+     ======================================================================= -->
+<div class="modal-overlay hide" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <b class="h" id="authTitle" style="font-size:18px;color:var(--mar)"></b>
+      <button class="chip" id="btnCloseAuth" style="padding:4px 10px;font-size:18px" aria-label="Close">✕</button>
+    </div>
+    <div class="tabs" role="tablist">
+      <button class="tab active" type="button" data-authtab="login" id="authTabLogin" role="tab"></button>
+      <button class="tab" type="button" data-authtab="register" id="authTabRegister" role="tab"></button>
+    </div>
+    <p class="rec-meta" id="authIntro"></p>
+    <form id="authForm" novalidate>
+      <div id="authRegisterFields" class="hide">
+        <label class="lbl" for="authName" id="lblAuthName"></label>
+        <input class="inp" id="authName" autocomplete="name" maxlength="100">
+        <label class="lbl" for="authPhone" id="lblAuthPhone"></label>
+        <input class="inp" id="authPhone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20">
+        <div class="field-grid">
+          <div>
+            <label class="lbl" for="authGroup" id="lblAuthGroup"></label>
+            <select class="inp" id="authGroup">
+              <option value="" id="authGroupPick"></option>
+              <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+              <option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
+            </select>
+          </div>
+          <div>
+            <label class="lbl" for="authCity" id="lblAuthCity"></label>
+            <input class="inp" id="authCity" autocomplete="address-level2" maxlength="80">
+          </div>
+        </div>
+        <label class="lbl" for="authAddress" id="lblAuthAddress"></label>
+        <input class="inp" id="authAddress" autocomplete="street-address" maxlength="300">
+      </div>
+      <label class="lbl" for="authEmail" id="lblAuthEmail"></label>
+      <input class="inp" id="authEmail" type="email" autocomplete="email" maxlength="254">
+      <label class="lbl" for="authPassword" id="lblAuthPassword"></label>
+      <input class="inp" id="authPassword" type="password" autocomplete="current-password" maxlength="128">
+      <p class="rec-meta" id="authError" role="alert" style="color:var(--cri)"></p>
+      <button class="cta" id="authSubmit" type="submit"></button>
     </form>
   </div>
 </div>
@@ -2934,10 +3029,19 @@ function api(path, options) {
   options = options || {};
   var token = volunteerToken();
   if (token) options.headers = Object.assign({}, options.headers || {}, { "X-Volunteer-Token": token });
+  // Donor account session: only sent to the account and donor-inbox endpoints
+  var session = authSession();
+  if (session && /^\/api\/(auth|donor)\//.test(path)) {
+    options.headers = Object.assign({}, options.headers || {}, { "Authorization": "Bearer " + session.token });
+  }
   return fetch(API_BASE + path, options).then(function(res) {
     return res.json().catch(function() { return {}; }).then(function(data) {
       if (!res.ok) {
-        var err = new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. Please try again.");
+        // FastAPI form errors come as a list: show their messages
+        var detail = Array.isArray(data.detail)
+          ? data.detail.map(function(d) { return String(d.msg || "").replace(/^Value error, /, ""); }).join(" ")
+          : data.detail;
+        var err = new Error(typeof detail === "string" && detail ? detail : "Something went wrong. Please try again.");
         err.status = res.status;
         throw err;
       }
@@ -3605,6 +3709,7 @@ function go(target) {
   });
 
   if (target === "c-db") loadRecords();
+  if (target === "d-home") loadInbox();
   if (target === "c-triage") applyTriageCopy();
   if (String(target) === "d-req") {
     $("#backToDonHome3").parentNode.dataset.go = role === "coordinator" ? "c-triage" : "d-home";
@@ -3656,6 +3761,7 @@ function setLanguage(idx) {
 
   // Labels for backend-driven parts of the page
   $("#chatHeading").textContent = UI().chatHeading;
+  if (typeof renderInbox === "function" && $("#donInbox")) renderInbox();
   $("#chatInput").placeholder = UI().chatPlaceholder;
   $("#chatSend").textContent = UI().chatSend;
   $("#go").textContent = goLabel();
@@ -4096,7 +4202,9 @@ var TRIAGE_UI = {
     sent: "✓ Request sent",
     sentNote: "Your request ID is {id}. A Blood Warriors volunteer will call you, and donors can now see the blood group, hospital and city (not your name or phone).",
     sendBlocked: "Add the missing details first, then send.", analyzing: "Checking…", saving: "Sending…",
-    needText: "Write your request or upload a prescription first"
+    needText: "Write your request or upload a prescription first",
+    alerted: "🔔 We alerted {n} registered {g} donor(s) in {c} and the Blood Warriors team. They can accept or decline, and a volunteer will keep you updated.",
+    alertedNone: "🔔 No registered {g} donors in {c} yet. The Blood Warriors team has your request and will look for donors."
   },
   hi: {
     status: "स्थिति", stReady: "सभी ज़रूरी जानकारी मौजूद है। रक्तदाताओं के लिए तैयार।",
@@ -4112,7 +4220,9 @@ var TRIAGE_UI = {
     sent: "✓ अनुरोध भेजा गया",
     sentNote: "आपका अनुरोध नंबर {id} है। ब्लड वॉरियर्स का स्वयंसेवक आपको कॉल करेगा, और रक्तदाता अब ब्लड ग्रुप, अस्पताल और शहर देख सकते हैं (आपका नाम या फ़ोन नहीं)।",
     sendBlocked: "पहले अधूरी जानकारी जोड़ें, फिर भेजें।", analyzing: "जांच हो रही है…", saving: "भेजा जा रहा है…",
-    needText: "पहले अपना अनुरोध लिखें या पर्ची अपलोड करें"
+    needText: "पहले अपना अनुरोध लिखें या पर्ची अपलोड करें",
+    alerted: "🔔 हमने {c} में {g} ब्लड ग्रुप वाले {n} पंजीकृत रक्तदाताओं और ब्लड वॉरियर्स टीम को सूचित किया है। वे स्वीकार या मना कर सकते हैं, और स्वयंसेवक आपको जानकारी देते रहेंगे।",
+    alertedNone: "🔔 {c} में अभी {g} ब्लड ग्रुप वाले कोई पंजीकृत रक्तदाता नहीं हैं। ब्लड वॉरियर्स टीम को आपका अनुरोध मिल गया है और वे रक्तदाता खोजेंगे।"
   },
   te: {
     status: "స్థితి", stReady: "అవసరమైన వివరాలన్నీ ఉన్నాయి. దాతలకు సిద్ధం.",
@@ -4128,7 +4238,9 @@ var TRIAGE_UI = {
     sent: "✓ అభ్యర్థన పంపబడింది",
     sentNote: "మీ అభ్యర్థన సంఖ్య {id}. బ్లడ్ వారియర్స్ వాలంటీర్ మీకు కాల్ చేస్తారు, దాతలు ఇప్పుడు బ్లడ్ గ్రూప్, ఆసుపత్రి మరియు నగరాన్ని చూడగలరు (మీ పేరు లేదా ఫోన్ కాదు).",
     sendBlocked: "ముందుగా లేని వివరాలను జోడించి, తర్వాత పంపండి.", analyzing: "తనిఖీ చేస్తున్నాం…", saving: "పంపుతున్నాం…",
-    needText: "ముందుగా మీ అభ్యర్థనను రాయండి లేదా ప్రిస్క్రిప్షన్‌ను అప్‌లోడ్ చేయండి"
+    needText: "ముందుగా మీ అభ్యర్థనను రాయండి లేదా ప్రిస్క్రిప్షన్‌ను అప్‌లోడ్ చేయండి",
+    alerted: "🔔 {c}లో {g} గ్రూప్ ఉన్న {n} నమోదైన దాతలకు మరియు బ్లడ్ వారియర్స్ బృందానికి సమాచారం పంపాం. వారు అంగీకరించవచ్చు లేదా తిరస్కరించవచ్చు; వాలంటీర్ మీకు తెలియజేస్తారు.",
+    alertedNone: "🔔 {c}లో ఇంకా {g} గ్రూప్ నమోదైన దాతలు లేరు. బ్లడ్ వారియర్స్ బృందానికి మీ అభ్యర్థన అందింది, వారు దాతలను వెతుకుతారు."
   }
 };
 function TUI() { return TRIAGE_UI[langCode] || TRIAGE_UI.en; }
@@ -4248,6 +4360,12 @@ function renderTriage() {
     "</div>" +
     (isPatient && triage.saved_to_csv ?
       '<div class="note g">' + esc(u.sentNote.replace("{id}", triage.assigned_request_id)) + "</div>" : "") +
+    (triage.saved_to_csv && triage.notified_donors !== undefined ?
+      '<div class="note' + (triage.notified_donors ? " g" : " warn") + '">' +
+        esc((triage.notified_donors ? u.alerted : u.alertedNone)
+          .replace("{n}", triage.notified_donors)
+          .replace("{g}", f.blood_group_required || "")
+          .replace("{c}", f.city_district || "")) + "</div>" : "") +
     (isPatient && !triage.saved_to_csv && !v.is_complete ? '<p class="rec-meta">' + esc(u.sendBlocked) + "</p>" : "") +
 
     (v.missing_fields.length || v.follow_up_questions.length ?
@@ -4325,6 +4443,7 @@ function saveTriage(btn) {
   postJSON("/api/blood-requests/save", { fields: triage.extracted_fields }).then(function(data) {
     triage.saved_to_csv = true;
     triage.assigned_request_id = data.request_id;
+    triage.notified_donors = data.notified_donors;
     // The card was made with a provisional ID; rebuild it with the saved one
     return postJSON("/api/blood-requests/action-card", {
       request_id: data.request_id,
@@ -4347,17 +4466,22 @@ var recordsTimer = null;
 var recordsSeq = 0;
 
 // Full records with names and contacts (GET /api/blood-requests/records)
-function loadRecords() {
+function loadRecords(silent) {
   var params = new URLSearchParams({ limit: "200" });
   if ($("#cBg").value) params.set("blood_group", $("#cBg").value);
   if ($("#cUrg").value) params.set("urgency", $("#cUrg").value);
   if ($("#cCity").value.trim()) params.set("city", $("#cCity").value.trim());
+  if ($("#cStatus").value) params.set("status", $("#cStatus").value);
 
   var seq = ++recordsSeq;
-  $("#cRecords").innerHTML = '<p style="color:var(--mut)">Loading records…</p>';
+  // A background refresh keeps the list (and which donor lists are open) in place
+  var openAlerts = $$("#cRecords details[open][data-alerts]").map(function(d) { return d.dataset.alerts; });
+  if (silent !== true) $("#cRecords").innerHTML = '<p style="color:var(--mut)">Loading records…</p>';
   api("/api/blood-requests/records?" + params.toString()).then(function(data) {
     if (seq !== recordsSeq) return;
-    $("#cCount").textContent = "Showing " + data.count + " request(s), newest first";
+    var fresh = data.requests.filter(function(r) { return r.Is_New; }).length;
+    $("#cCount").textContent = "Showing " + data.count + " request(s), newest first" +
+      (fresh ? " • 🔔 " + fresh + " new in the last 24 hours" : "");
     if (!data.requests.length) {
       $("#cRecords").innerHTML = '<div class="card" style="text-align:center;color:var(--mut)">No requests match these filters.</div>';
       return;
@@ -4368,7 +4492,11 @@ function loadRecords() {
       return '<div class="req-card">' +
         '<div class="req-header">' +
           '<span class="req-group">' + esc(r.Blood_Group_Required) + "</span>" +
-          '<span class="pill ' + style[0] + '">' + style[1] + "</span>" +
+          '<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
+            (r.Is_New ? '<span class="pill cri">🔔 New</span>' : "") +
+            '<span class="pill ' + (REQUEST_STATUS_PILL[r.Status] || "") + '">' + esc(r.Status || "New") + "</span>" +
+            '<span class="pill ' + style[0] + '">' + style[1] + "</span>" +
+          "</span>" +
         "</div>" +
         '<b style="font-size:16px">' + esc(r.Patient_First_Name) + " " + esc(r.Patient_Last_Name) +
           (r.Age ? " (" + esc(r.Age) + "y)" : "") + "</b> " +
@@ -4382,12 +4510,91 @@ function loadRecords() {
           '<button class="chip" data-crec="' + esc(r.Request_ID) + '" style="background:var(--mar);color:#fff">Action Card →</button>' +
         "</div>" +
         acceptedDonorsHtml(r) +
+        donorAlertsHtml(r, openAlerts.indexOf(r.Request_ID) > -1) +
       "</div>";
     }).join("");
   }).catch(function(err) {
     if (seq !== recordsSeq) return;
+    if (silent === true) return; // background refresh: keep what is on screen
     if (err.status === 401 && askVolunteerCode()) return loadRecords();
     $("#cRecords").innerHTML = '<div class="card" style="text-align:center;color:var(--mut)">' + esc(err.message) + "</div>";
+  });
+}
+
+var REQUEST_STATUS_PILL = {
+  "New": "", "Donors notified": "", "No donors found": "cri",
+  "Donor accepted": "g", "Fulfilled": "g", "Closed": ""
+};
+var DONOR_REPLY = {
+  pending: ["", "⏳ Waiting"], accepted: ["g", "✓ Accepted"], declined: ["cri", "✕ Declined"]
+};
+
+// Donors alerted for this request and their replies, with status controls (volunteers only)
+function donorAlertsHtml(r, open) {
+  var n = r.Notifications || { notified: 0, accepted: 0, declined: 0, pending: 0, donors: [] };
+  var closed = r.Status === "Fulfilled" || r.Status === "Closed";
+  var last = (r.Status_History || []).slice(-1)[0];
+  var summary = n.notified
+    ? "🔔 " + n.notified + " donor(s) alerted in " + esc(r.City_District) + " — " +
+      n.accepted + " accepted, " + n.declined + " declined, " + n.pending + " waiting"
+    : "🔔 No donors alerted yet (no registered " + esc(r.Blood_Group_Required) + " donors in " + esc(r.City_District || "this city") + ")";
+
+  var rows = (n.donors || []).map(function(d) {
+    var reply = DONOR_REPLY[d.status] || DONOR_REPLY.pending;
+    var tel = String(d.phone || "").replace(/[^\d+]/g, "");
+    return "<tr>" +
+      "<td><b>" + esc(d.name) + "</b><br><small style=\"color:var(--mut)\">" +
+        (d.source === "account" ? "App account" : "Donor registry") +
+        (d.eligible_hint === false ? " • ⚠ donated recently" : "") + "</small></td>" +
+      '<td><span class="pill ' + reply[0] + '">' + reply[1] + "</span>" +
+        (d.note ? '<br><small>' + esc(d.note) + "</small>" : "") + "</td>" +
+      '<td style="white-space:nowrap">' +
+        (tel ? '<a class="chip" href="tel:' + esc(tel) + '" style="text-decoration:none" aria-label="Call ' + esc(d.name) + '">📞</a> ' : "") +
+        (d.whatsapp ? '<a class="chip" href="' + esc(d.whatsapp) + '" target="_blank" rel="noopener" style="text-decoration:none" aria-label="WhatsApp ' + esc(d.name) + '">💬</a>' : "") +
+      "</td></tr>";
+  }).join("");
+
+  return '<details class="note" style="margin:10px 0 0" data-alerts="' + esc(r.Request_ID) + '"' + (open ? " open" : "") + ">" +
+      '<summary style="cursor:pointer;font-weight:700">' + summary + "</summary>" +
+      (rows ? '<div class="alert-wrap"><table class="alert-donors"><tbody>' + rows + "</tbody></table></div>" : "") +
+      (last ? '<p class="rec-meta">Last update: ' + esc(last.Status) + (last.Note ? " — " + esc(last.Note) : "") +
+        " (" + esc(String(last.Updated_At || "").replace("T", " ")) + ")</p>" : "") +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
+        (closed
+          ? '<button class="chip" data-cstatus="Open" data-req="' + esc(r.Request_ID) + '">↩ Reopen</button>'
+          : '<button class="chip" data-cnotify="' + esc(r.Request_ID) + '">🔔 Alert matching donors</button>' +
+            '<button class="chip" data-cstatus="Fulfilled" data-req="' + esc(r.Request_ID) + '">✓ Mark fulfilled</button>' +
+            '<button class="chip" data-cstatus="Closed" data-req="' + esc(r.Request_ID) + '">✕ Close</button>') +
+      "</div>" +
+    "</details>";
+}
+
+function setRequestStatus(requestId, status, btn) {
+  var note = "";
+  if (status !== "Open") {
+    note = window.prompt("Note for " + requestId + " (optional), e.g. \"2 units given at the hospital\"", "");
+    if (note === null) return; // cancelled
+  }
+  btn.disabled = true;
+  postJSON("/api/blood-requests/" + encodeURIComponent(requestId) + "/status", { status: status, note: note }).then(function(data) {
+    toast(requestId + ": " + data.status);
+    loadRecords(true);
+  }).catch(function(err) {
+    btn.disabled = false;
+    if (err.status === 401 && askVolunteerCode()) return setRequestStatus(requestId, status, btn);
+    toast(err.message);
+  });
+}
+
+function renotifyDonors(requestId, btn) {
+  btn.disabled = true;
+  postJSON("/api/blood-requests/" + encodeURIComponent(requestId) + "/notify", {}).then(function(data) {
+    toast(data.new ? data.new + " more donor(s) alerted" : "All matching donors were already alerted (" + data.notified + ")");
+    loadRecords(true);
+  }).catch(function(err) {
+    btn.disabled = false;
+    if (err.status === 401 && askVolunteerCode()) return renotifyDonors(requestId, btn);
+    toast(err.message);
   });
 }
 
@@ -4404,6 +4611,279 @@ function acceptedDonorsHtml(r) {
         '<a href="tel:' + esc(tel) + '" style="color:var(--teal)">' + esc(d.phone) + "</a>" +
         (d.note ? " · " + esc(d.note) : "") + "</li>";
     }).join("") + "</ul></div>";
+}
+
+/* =========================================================================
+   DONOR ACCOUNT + INBOX
+   Signed-in donors get every blood request for their blood group in their city
+   (GET /api/donor/notifications) and accept or decline it.
+   ========================================================================= */
+var INBOX_UI = {
+  en: {
+    title: "🔔 Blood requests for you",
+    signedOutDesc: "Sign in to get blood requests for your blood group in your city, and reply in one tap.",
+    signIn: "Sign in", createAccount: "Create donor account", signOut: "Sign out",
+    hello: "Hi {name} • {g} • {c}",
+    empty: "No requests for {g} in {c} right now. We will show them here as soon as a patient nearby needs you.",
+    loading: "Checking for requests…",
+    accept: "✋ I can donate", decline: "Not this time", acceptAfterAll: "✋ I can donate after all",
+    accepted: "✓ You accepted — Blood Warriors will call you", declined: "You declined",
+    pending: "Waiting for your reply", closed: "Request closed", expired: "Date passed",
+    neededBy: "Needed by", units: "unit(s)",
+    declineNote: "Optional: tell Blood Warriors why (e.g. travelling, donated recently)",
+    notDonor: "This is a patient account. Blood requests are sent to donor accounts.",
+    authTitleLogin: "Sign in as a donor", authTitleRegister: "Create a donor account",
+    tabLogin: "Sign in", tabRegister: "Create account",
+    introLogin: "Use the email and password you registered with.",
+    introRegister: "We alert you when a patient in your city needs your blood group. Only Blood Warriors volunteers see your phone number.",
+    name: "Full name", phone: "Mobile number", group: "Blood group", groupPick: "Choose…",
+    city: "City / district", address: "Area / address", email: "Email", password: "Password (8+ characters)",
+    submitLogin: "Sign in", submitRegister: "Create account", sending: "Please wait…",
+    needAll: "Please fill in every field.", welcome: "Signed in. You will see blood requests for {g} in {c}.",
+    signedOut: "Signed out", newCount: "{n} new"
+  },
+  hi: {
+    title: "🔔 आपके लिए रक्त अनुरोध",
+    signedOutDesc: "साइन इन करें और अपने शहर में अपने ब्लड ग्रुप के रक्त अनुरोध पाएं, एक टैप में जवाब दें।",
+    signIn: "साइन इन", createAccount: "रक्तदाता खाता बनाएं", signOut: "साइन आउट",
+    hello: "नमस्ते {name} • {g} • {c}",
+    empty: "अभी {c} में {g} के लिए कोई अनुरोध नहीं है। पास के किसी मरीज़ को ज़रूरत होते ही यहां दिखेगा।",
+    loading: "अनुरोध देखे जा रहे हैं…",
+    accept: "✋ मैं रक्तदान कर सकता/सकती हूं", decline: "इस बार नहीं", acceptAfterAll: "✋ अब मैं रक्तदान कर सकता/सकती हूं",
+    accepted: "✓ आपने स्वीकार किया — ब्लड वॉरियर्स आपको कॉल करेगा", declined: "आपने मना किया",
+    pending: "आपके जवाब का इंतज़ार", closed: "अनुरोध बंद", expired: "तारीख निकल गई",
+    neededBy: "कब तक", units: "यूनिट",
+    declineNote: "वैकल्पिक: ब्लड वॉरियर्स को कारण बताएं (जैसे यात्रा, हाल में रक्तदान)",
+    notDonor: "यह मरीज़ का खाता है। रक्त अनुरोध रक्तदाता खातों को भेजे जाते हैं।",
+    authTitleLogin: "रक्तदाता के रूप में साइन इन करें", authTitleRegister: "रक्तदाता खाता बनाएं",
+    tabLogin: "साइन इन", tabRegister: "खाता बनाएं",
+    introLogin: "पंजीकरण वाला ईमेल और पासवर्ड डालें।",
+    introRegister: "आपके शहर में किसी मरीज़ को आपके ब्लड ग्रुप की ज़रूरत होने पर हम आपको सूचित करेंगे। आपका फ़ोन नंबर केवल ब्लड वॉरियर्स स्वयंसेवक देखते हैं।",
+    name: "पूरा नाम", phone: "मोबाइल नंबर", group: "ब्लड ग्रुप", groupPick: "चुनें…",
+    city: "शहर / ज़िला", address: "इलाका / पता", email: "ईमेल", password: "पासवर्ड (8+ अक्षर)",
+    submitLogin: "साइन इन", submitRegister: "खाता बनाएं", sending: "कृपया प्रतीक्षा करें…",
+    needAll: "कृपया सभी जानकारी भरें।", welcome: "साइन इन हो गया। आपको {c} में {g} के रक्त अनुरोध दिखेंगे।",
+    signedOut: "साइन आउट हो गया", newCount: "{n} नए"
+  },
+  te: {
+    title: "🔔 మీ కోసం రక్త అభ్యర్థనలు",
+    signedOutDesc: "సైన్ ఇన్ చేసి, మీ నగరంలో మీ బ్లడ్ గ్రూప్ రక్త అభ్యర్థనలు పొందండి, ఒక్క ట్యాప్‌తో స్పందించండి.",
+    signIn: "సైన్ ఇన్", createAccount: "దాత ఖాతా సృష్టించండి", signOut: "సైన్ అవుట్",
+    hello: "నమస్తే {name} • {g} • {c}",
+    empty: "ప్రస్తుతం {c}లో {g} కోసం అభ్యర్థనలు లేవు. దగ్గరలోని రోగికి అవసరమైన వెంటనే ఇక్కడ చూపిస్తాం.",
+    loading: "అభ్యర్థనలు చూస్తున్నాం…",
+    accept: "✋ నేను రక్తదానం చేయగలను", decline: "ఈసారి కాదు", acceptAfterAll: "✋ ఇప్పుడు నేను రక్తదానం చేయగలను",
+    accepted: "✓ మీరు అంగీకరించారు — బ్లడ్ వారియర్స్ మీకు కాల్ చేస్తారు", declined: "మీరు తిరస్కరించారు",
+    pending: "మీ స్పందన కోసం వేచి ఉంది", closed: "అభ్యర్థన ముగిసింది", expired: "తేదీ దాటిపోయింది",
+    neededBy: "ఎప్పటిలోపు", units: "యూనిట్లు",
+    declineNote: "ఐచ్ఛికం: కారణం తెలపండి (ఉదా. ప్రయాణం, ఇటీవల రక్తదానం)",
+    notDonor: "ఇది రోగి ఖాతా. రక్త అభ్యర్థనలు దాతల ఖాతాలకు పంపబడతాయి.",
+    authTitleLogin: "దాతగా సైన్ ఇన్ చేయండి", authTitleRegister: "దాత ఖాతా సృష్టించండి",
+    tabLogin: "సైన్ ఇన్", tabRegister: "ఖాతా సృష్టించండి",
+    introLogin: "నమోదు చేసిన ఈమెయిల్ మరియు పాస్‌వర్డ్ ఉపయోగించండి.",
+    introRegister: "మీ నగరంలో రోగికి మీ బ్లడ్ గ్రూప్ అవసరమైనప్పుడు మీకు తెలియజేస్తాం. మీ ఫోన్ నంబర్ బ్లడ్ వారియర్స్ వాలంటీర్లకు మాత్రమే కనిపిస్తుంది.",
+    name: "పూర్తి పేరు", phone: "మొబైల్ నంబర్", group: "బ్లడ్ గ్రూప్", groupPick: "ఎంచుకోండి…",
+    city: "నగరం / జిల్లా", address: "ప్రాంతం / చిరునామా", email: "ఈమెయిల్", password: "పాస్‌వర్డ్ (8+ అక్షరాలు)",
+    submitLogin: "సైన్ ఇన్", submitRegister: "ఖాతా సృష్టించండి", sending: "దయచేసి వేచి ఉండండి…",
+    needAll: "దయచేసి అన్ని వివరాలు నింపండి.", welcome: "సైన్ ఇన్ అయ్యారు. {c}లో {g} రక్త అభ్యర్థనలు మీకు కనిపిస్తాయి.",
+    signedOut: "సైన్ అవుట్ అయ్యారు", newCount: "{n} కొత్తవి"
+  }
+};
+function IUI() { return INBOX_UI[langCode] || INBOX_UI.en; }
+
+var inbox = null;        // last /api/donor/notifications response
+var inboxSeq = 0;
+var authMode = "login";
+
+// { token, user } saved by sign-in. The server forgets tokens when it restarts, so a
+// 401 simply signs the donor out again.
+function authSession() {
+  try {
+    var s = JSON.parse(storageGet("ea_auth", "null"));
+    return s && s.token ? s : null;
+  } catch (e) { return null; }
+}
+function setAuthSession(s) {
+  try {
+    if (s) localStorage.setItem("ea_auth", JSON.stringify(s));
+    else localStorage.removeItem("ea_auth");
+  } catch (e) {}
+}
+
+function fill(text, values) {
+  return String(text).replace(/\{(\w+)\}/g, function(m, k) { return values[k] !== undefined ? values[k] : m; });
+}
+
+function loadInbox() {
+  if (!authSession()) { inbox = null; renderInbox(); return; }
+  var seq = ++inboxSeq;
+  if (!inbox) renderInbox(true);
+  api("/api/donor/notifications").then(function(data) {
+    if (seq !== inboxSeq) return;
+    inbox = data;
+    renderInbox();
+  }).catch(function(err) {
+    if (seq !== inboxSeq) return;
+    if (err.status === 401) { setAuthSession(null); inbox = null; }
+    else if (err.status === 403) inbox = { notDonor: true, notifications: [], pending: 0 };
+    else { inbox = inbox || { error: err.message, notifications: [], pending: 0 }; }
+    renderInbox();
+  });
+}
+
+function renderInbox(loading) {
+  var box = $("#donInbox"), t = IUI(), session = authSession();
+  if (!box) return;
+  var badge = $("#navDonBadge");
+  var pending = inbox && inbox.pending ? inbox.pending : 0;
+  badge.textContent = pending;
+  badge.classList.toggle("hide", !pending);
+
+  if (!session) {
+    box.innerHTML =
+      '<b class="h" style="font-size:18px;color:var(--mar)">' + esc(t.title) + "</b>" +
+      '<p style="color:var(--mut);font-size:14px;margin:6px 0 12px">' + esc(t.signedOutDesc) + "</p>" +
+      '<div class="inbox-actions">' +
+        '<button class="cta" data-auth="login">' + esc(t.signIn) + "</button>" +
+        '<button class="cta t" data-auth="register">' + esc(t.createAccount) + "</button>" +
+      "</div>";
+    return;
+  }
+  var u = (inbox && inbox.user) || session.user || {};
+  var head =
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+      '<b class="h" style="font-size:18px;color:var(--mar)">' + esc(t.title) +
+        (pending ? ' <span class="pill cri">' + esc(fill(t.newCount, { n: pending })) + "</span>" : "") + "</b>" +
+      '<button class="chip" data-auth="logout">' + esc(t.signOut) + "</button>" +
+    "</div>" +
+    '<p class="rec-meta">' + esc(fill(t.hello, { name: u.name || "", g: u.blood_group || "", c: u.city || "" })) + "</p>";
+
+  if (loading || !inbox) { box.innerHTML = head + '<p style="color:var(--mut)">' + esc(t.loading) + "</p>"; return; }
+  if (inbox.notDonor) { box.innerHTML = head + '<p class="rec-meta">' + esc(t.notDonor) + "</p>"; return; }
+  if (inbox.error) { box.innerHTML = head + '<p class="rec-meta" style="color:var(--cri)">' + esc(inbox.error) + "</p>"; return; }
+  if (!inbox.notifications.length) {
+    box.innerHTML = head + '<p style="color:var(--mut);font-size:14px">' +
+      esc(fill(t.empty, { g: u.blood_group || "", c: u.city || "" })) + "</p>";
+    return;
+  }
+  box.innerHTML = head + inbox.notifications.map(inboxItemHtml).join("");
+}
+
+function inboxItemHtml(n) {
+  var t = IUI(), style = urgencyStyle(n.urgency);
+  var done = n.closed || n.expired;
+  var state;
+  if (n.status === "accepted") state = '<span class="pill g">' + esc(t.accepted) + "</span>";
+  else if (done) state = '<span class="pill">' + esc(n.closed ? t.closed : t.expired) + "</span>";
+  else if (n.status === "declined") {
+    state = '<span class="pill">' + esc(t.declined) + "</span>" +
+      '<button class="cta" data-inbox="accept" data-nid="' + esc(n.id) + '">' + esc(t.acceptAfterAll) + "</button>";
+  } else {
+    state = '<button class="cta" data-inbox="accept" data-nid="' + esc(n.id) + '">' + esc(t.accept) + "</button>" +
+      '<button class="cta t" data-inbox="decline" data-nid="' + esc(n.id) + '">' + esc(t.decline) + "</button>";
+  }
+  return '<div class="inbox-item"' + (done && n.status !== "accepted" ? ' style="opacity:.6"' : "") + ">" +
+    '<div class="req-header" style="margin-bottom:6px">' +
+      '<span class="req-group">' + esc(n.blood_group) + "</span>" +
+      (n.urgency ? '<span class="pill ' + style[0] + '">' + style[1] + "</span>" : "") +
+    "</div>" +
+    '<p class="rec-meta" style="color:var(--ink);font-weight:600">🩸 ' + esc(n.units) + " " + esc(t.units) +
+      (n.component ? " • " + esc(n.component) : "") + "</p>" +
+    '<p class="rec-meta">🏥 ' + esc(n.hospital) + ", " + esc(n.city) + (n.state ? ", " + esc(n.state) : "") + "</p>" +
+    (n.required_by ? '<p class="rec-meta">⏰ ' + esc(t.neededBy) + ": " + esc(n.required_by) + "</p>" : "") +
+    '<div class="inbox-actions">' + state + "</div>" +
+  "</div>";
+}
+
+function respondInbox(id, action, btn) {
+  var note = "";
+  if (action === "decline") {
+    note = window.prompt(IUI().declineNote, "");
+    if (note === null) return; // cancelled
+  }
+  btn.disabled = true;
+  postJSON("/api/donor/notifications/" + encodeURIComponent(id) + "/respond", { action: action, note: note }).then(function(data) {
+    toast(data.message);
+    loadInbox();
+    loadRequests(); // the public list's "donors found" count changes too
+  }).catch(function(err) {
+    btn.disabled = false;
+    if (err.status === 401) { setAuthSession(null); inbox = null; renderInbox(); openAuth("login"); }
+    toast(err.message);
+    loadInbox();
+  });
+}
+
+function openAuth(mode) {
+  authMode = mode === "register" ? "register" : "login";
+  var t = IUI(), reg = authMode === "register";
+  $("#authTitle").textContent = reg ? t.authTitleRegister : t.authTitleLogin;
+  $("#authTabLogin").textContent = t.tabLogin;
+  $("#authTabRegister").textContent = t.tabRegister;
+  $("#authTabLogin").classList.toggle("active", !reg);
+  $("#authTabRegister").classList.toggle("active", reg);
+  $("#authTabLogin").setAttribute("aria-selected", String(!reg));
+  $("#authTabRegister").setAttribute("aria-selected", String(reg));
+  $("#authIntro").textContent = reg ? t.introRegister : t.introLogin;
+  $("#authRegisterFields").classList.toggle("hide", !reg);
+  $("#lblAuthName").textContent = t.name;
+  $("#lblAuthPhone").textContent = t.phone;
+  $("#lblAuthGroup").textContent = t.group;
+  $("#authGroupPick").textContent = t.groupPick;
+  $("#lblAuthCity").textContent = t.city;
+  $("#lblAuthAddress").textContent = t.address;
+  $("#lblAuthEmail").textContent = t.email;
+  $("#lblAuthPassword").textContent = t.password;
+  $("#authPassword").autocomplete = reg ? "new-password" : "current-password";
+  $("#authSubmit").textContent = reg ? t.submitRegister : t.submitLogin;
+  $("#authSubmit").disabled = false;
+  $("#authError").textContent = "";
+  $("#authModal").classList.remove("hide");
+  setTimeout(function() { (reg ? $("#authName") : $("#authEmail")).focus(); }, 50);
+}
+
+function closeAuth() {
+  $("#authModal").classList.add("hide");
+  $("#authPassword").value = "";
+}
+
+function submitAuth(e) {
+  e.preventDefault();
+  var t = IUI(), reg = authMode === "register", btn = $("#authSubmit");
+  var body = { email: $("#authEmail").value.trim(), password: $("#authPassword").value };
+  if (reg) {
+    body.role = "donor";
+    body.name = $("#authName").value.trim();
+    body.phone = $("#authPhone").value.trim();
+    body.blood_group = $("#authGroup").value;
+    body.city = $("#authCity").value.trim();
+    body.address = $("#authAddress").value.trim();
+  }
+  var missing = Object.keys(body).some(function(k) { return !body[k]; });
+  if (missing) { $("#authError").textContent = t.needAll; return; }
+
+  btn.disabled = true;
+  btn.textContent = t.sending;
+  $("#authError").textContent = "";
+  postJSON(reg ? "/api/auth/register" : "/api/auth/login", body).then(function(data) {
+    setAuthSession({ token: data.token, user: data.user });
+    closeAuth();
+    inbox = null;
+    toast(fill(t.welcome, { g: data.user.blood_group, c: data.user.city || "" }));
+    loadInbox();
+  }).catch(function(err) {
+    $("#authError").textContent = err.message;
+    btn.disabled = false;
+    btn.textContent = reg ? t.submitRegister : t.submitLogin;
+  });
+}
+
+function signOut() {
+  api("/api/auth/logout", { method: "POST" }).catch(function() {});
+  setAuthSession(null);
+  inbox = null;
+  renderInbox();
+  toast(IUI().signedOut);
 }
 
 // Action card for a saved record (POST /api/blood-requests/action-card)
@@ -5583,9 +6063,44 @@ document.addEventListener("DOMContentLoaded", function() {
     recordsTimer = setTimeout(loadRecords, 300);
   };
 
+  $("#cStatus").onchange = loadRecords;
+
+  // Donor inbox and sign-in
+  $("#donInbox").addEventListener("click", function(e) {
+    var a = e.target.closest("[data-auth]");
+    if (a) {
+      if (a.dataset.auth === "logout") signOut();
+      else openAuth(a.dataset.auth);
+      return;
+    }
+    var r = e.target.closest("[data-inbox]");
+    if (r) respondInbox(r.dataset.nid, r.dataset.inbox, r);
+  });
+  $("#authModal").addEventListener("click", function(e) {
+    var tab = e.target.closest("[data-authtab]");
+    if (tab) openAuth(tab.dataset.authtab);
+  });
+  $("#btnCloseAuth").onclick = closeAuth;
+  $("#authForm").addEventListener("submit", submitAuth);
+
+  // Keep the donor inbox and the NGO dashboard current while they are on screen
+  setInterval(function() {
+    if (document.hidden || $$(".modal-overlay:not(.hide)").length) return;
+    if (String(cur) === "d-home" && authSession()) loadInbox();
+  }, 60000);
+  setInterval(function() {
+    if (document.hidden || $$(".modal-overlay:not(.hide)").length) return;
+    if (String(cur) === "c-db") loadRecords(true);
+  }, 30000);
+  // Pending-request badge on the donor nav, even before Home is opened
+  if (authSession()) loadInbox(); else renderInbox();
   $("#cRecords").addEventListener("click", function(e) {
     var btn = e.target.closest("[data-crec]");
     if (btn) openRecordCard(btn.dataset.crec, $("#cCardLang").value);
+    var st = e.target.closest("[data-cstatus]");
+    if (st) setRequestStatus(st.dataset.req, st.dataset.cstatus, st);
+    var nt = e.target.closest("[data-cnotify]");
+    if (nt) renotifyDonors(nt.dataset.cnotify, nt);
   });
   $("#cCardLangs").addEventListener("click", function(e) {
     var btn = e.target.closest("[data-clang]");

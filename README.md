@@ -22,6 +22,10 @@ Create `backend/.env`:
 ```text
 GEMINI_API_KEY=your_api_key_here
 
+# Neon Postgres for donor/patient accounts (/api/auth). Required: the server will not
+# start without it.
+DATABASE_URL=postgresql://user:pass@ep-xxx.neon.tech/neondb?sslmode=require
+
 # The real Blood Warriors helpline. Without it the app shows no number at all:
 # call buttons say "not set up yet" and the AI never quotes a number.
 CONTACT_PHONE=+91-XXXXXXXXXX
@@ -63,6 +67,9 @@ The user picks a language (English, Hindi, Telugu) and one of three roles.
   checked for missing details (`/api/blood-requests/process-text` or `/process-file`) and,
   once complete, **Send request to Blood Warriors** saves it (`/api/blood-requests/save`).
   Donors then see it in the anonymous list; the name and phone stay with volunteers.
+  Saving also **alerts every registered donor with the same blood group in the same city**
+  and the Blood Warriors team (see *Blood request alerts* below); the confirmation says how
+  many donors were alerted.
 
 ### Blood donor
 
@@ -78,6 +85,13 @@ The user picks a language (English, Hindi, Telugu) and one of three roles.
   `POST /api/blood-requests/{id}/accept`, which appends to `data/request_responses.csv`.
   Requests whose date has passed are hidden unless the donor taps **Show past requests**,
   and can't be accepted.
+- **Blood requests for you** (Home): donors sign in or create an account
+  (`/api/auth/register` with blood group and city, `/api/auth/login`). The inbox
+  (`GET /api/donor/notifications`) lists requests for their group in their city with the
+  hospital and need (never the patient's name or phone). **I can donate** / **Not this time**
+  call `POST /api/donor/notifications/{id}/respond`; accepting also adds them to
+  `request_responses.csv`, so the public count and volunteer list include them. A donor who
+  declined can still accept later. The Home tab shows a badge with unanswered requests.
 - Eligibility rules follow the NBTC Guidelines for Blood Donor Selection (2017): 18-65 years,
   at least 45 kg, hemoglobin at least 12.5 g/dL, 90 / 120 days between donations (men / women),
   12 months after a tattoo or piercing. The blood bank doctor makes the final decision.
@@ -106,6 +120,28 @@ on **Read replies aloud** (off by default). Recordings are not stored.
   Card** opens a card for any record in any of the three languages
   (`/api/blood-requests/action-card`).
 - **Donate** (🚨): the request list, so volunteers can accept a request as a donor too.
+- **Request tracking** (Database screen): each request shows its status (`New`, `Donors
+  notified`, `No donors found`, `Donor accepted`, `Fulfilled`, `Closed`), a 🔔 New badge for
+  the first 24 hours, and the donors alerted with their reply, plus 📞 call and 💬 WhatsApp
+  links (a prefilled message without the patient's contact). **Mark fulfilled** / **Close** /
+  **Reopen** call `POST /api/blood-requests/{id}/status`; **Alert matching donors**
+  (`POST /api/blood-requests/{id}/notify`) alerts donors who were not alerted yet (older
+  requests, or donors who signed up later). The screen refreshes every 30 seconds.
+
+### Blood request alerts
+
+When a complete request is saved, `backend/notifications.py` matches donors by **exact blood
+group** and **city** (case-insensitive, with aliases such as Bangalore/Bengaluru and
+New/South/North Delhi → Delhi) from two sources:
+
+- the donor registry `data/donors.csv` (seeded from `donor_side.csv`; only donors with
+  `Data_Sharing_Consent = Yes`), and
+- donor accounts in Neon (`users.city`, added automatically to existing databases).
+
+The same person (same phone or email) is alerted once. A registry donor who later signs up
+with the same phone or email sees their alerts in the app. If the database is unreachable,
+registry donors are still alerted and the request is still saved. Fulfilled or closed
+requests disappear from the donor list and can no longer be accepted.
 
 The volunteer endpoints (`/records`, `/{id}`, and action cards built from a saved ID) show
 patient names and phone numbers. They are open for now; set `VOLUNTEER_TOKEN` to require an
@@ -124,6 +160,11 @@ New requests and donor replies hold real names and phone numbers, so they are wr
   `patient_side.csv` (synthetic records, all dated October 2026). Set `BLOOD_REQUESTS_CSV`
   or `DATA_DIR` to use another location.
 - `data/request_responses.csv`: donors who accepted a request (`REQUEST_RESPONSES_CSV`).
+- `data/donors.csv`: donor registry, created on first start from `donor_side.csv` (`DONORS_CSV`).
+- `data/donor_notifications.csv`: one row per donor alerted for a request, with their reply
+  (`DONOR_NOTIFICATIONS_CSV`).
+- `data/request_status.csv`: every status change per request, newest last, as an audit trail
+  (`REQUEST_STATUS_CSV`).
 
 Dates are stored as `YYYY-MM-DD` ("tomorrow", "Friday" and "24/10" are converted when a
 request is read). Malformed rows are skipped and logged instead of breaking the lists.

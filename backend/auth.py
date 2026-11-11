@@ -145,6 +145,8 @@ def _ensure_table() -> None:
             created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
     """)
+    # City lets blood requests reach donors in the same city (added after launch).
+    _query("ALTER TABLE users ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT ''")
 
 # ---------------------------------------------------------------------------
 # Password helpers (stdlib only — no bcrypt needed)
@@ -202,7 +204,7 @@ def _user_from_token(authorization: str) -> dict:
         )
 
     rows = _query(
-        "SELECT id, role, name, email, phone, blood_group, address "
+        "SELECT id, role, name, email, phone, blood_group, address, city "
         "FROM users WHERE id = $1",
         [user_id],
     )
@@ -227,6 +229,7 @@ def _public_user(row: dict) -> dict:
         "phone":       row["phone"],
         "blood_group": row["blood_group"],
         "address":     row["address"],
+        "city":        row.get("city") or "",
     }
 
 # ---------------------------------------------------------------------------
@@ -243,9 +246,10 @@ class RegisterRequest(BaseModel):
     phone: str = Field(..., min_length=7, max_length=20)
     blood_group: str = Field(..., description="One of: A+, A-, B+, B-, AB+, AB-, O+, O-")
     address: str = Field(..., min_length=5, max_length=300)
+    city: str = Field(..., min_length=2, max_length=80, description="City or district, used to match blood requests")
     password: str = Field(..., min_length=8, max_length=128)
 
-    @field_validator("role", "name", "email", "phone", "blood_group", "address",
+    @field_validator("role", "name", "email", "phone", "blood_group", "address", "city",
                      mode="before")
     @classmethod
     def strip_whitespace(cls, v: str) -> str:
@@ -326,9 +330,9 @@ def register(payload: RegisterRequest):
         """
         INSERT INTO users
             (role, name, email, phone, blood_group, address,
-             password_hash, password_salt)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        RETURNING id, role, name, email, phone, blood_group, address
+             password_hash, password_salt, city)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        RETURNING id, role, name, email, phone, blood_group, address, city
         """,
         [
             payload.role,
@@ -339,6 +343,7 @@ def register(payload: RegisterRequest):
             payload.address,
             password_hash,
             password_salt,
+            payload.city,
         ],
     )
 
@@ -355,7 +360,7 @@ def login(payload: LoginRequest):
     """
     _ensure_table()
     rows = _query(
-        "SELECT id, role, name, email, phone, blood_group, address, "
+        "SELECT id, role, name, email, phone, blood_group, address, city, "
         "password_hash, password_salt "
         "FROM users WHERE email = $1",
         [payload.email],
@@ -391,3 +396,24 @@ def logout(authorization: str = Header(default="")):
         token = authorization[len("Bearer "):].strip()
         _active_tokens.pop(token, None)
     return {"status": "logged_out"}
+
+
+# ---------------------------------------------------------------------------
+# Helpers for other modules (blood request notifications)
+# ---------------------------------------------------------------------------
+
+
+def require_user(authorization: str = Header(default="")) -> dict:
+    """FastAPI dependency: the signed-in user's public profile, or HTTP 401."""
+    return _public_user(_user_from_token(authorization))
+
+
+def find_donor_accounts(blood_group: str) -> list[dict]:
+    """Donor accounts with this exact blood group (the caller filters by city)."""
+    _ensure_table()
+    rows = _query(
+        "SELECT id, name, email, phone, blood_group, city FROM users "
+        "WHERE role = 'donor' AND blood_group = $1",
+        [blood_group],
+    )
+    return [dict(r) for r in rows]
