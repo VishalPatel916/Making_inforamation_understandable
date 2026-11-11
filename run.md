@@ -46,11 +46,11 @@ CONTACT_PHONE=+91-XXXXXXXXXX
 # VOLUNTEER_TOKEN=some-long-code
 ```
 
-- **`DATABASE_URL` is required: the server will not start without it.** Copy the
-  connection string from the Neon dashboard.
-- Without a real database, you can put a dummy value such as
-  `postgresql://x:y@db.invalid/z`. The app then starts and everything works except
-  sign-in and the donor inbox.
+- `DATABASE_URL` is the Neon connection string (from the Neon dashboard). Without it the
+  app still starts, but donor sign-in and the donor inbox are switched off ("Login is
+  switched off" in the terminal).
+- For the WhatsApp bot, also add the `TWILIO_*` and `WHATSAPP_*` settings described in the
+  README's *WhatsApp bot (demo)* section. The web app works without them.
 - `CONTACT_PHONE` is optional. Without it, the call buttons say "not set up yet".
 - `VOLUNTEER_TOKEN` is optional. When set, the volunteer screens (which show patient names
   and phone numbers) ask for this access code.
@@ -92,7 +92,7 @@ The tests don't need Gemini, the database or the OCR tools.
 
 | Error | Fix |
 | --- | --- |
-| `DATABASE_URL is not set` | Add `DATABASE_URL` to `backend\.env` (step 2). |
+| `Login is switched off` / donor sign-in says "not set up" | Add `DATABASE_URL` to `backend\.env` (step 2). |
 | `TesseractNotFoundError` or `Unable to get page count` | The OCR tools are not on PATH. Check step 1, then reopen the terminal. |
 | Port 8000 already in use | Start with `--port 8001` and open `http://127.0.0.1:8001/app`. |
 | `No module named ...` | Run the `pip install` command from step 1 again. |

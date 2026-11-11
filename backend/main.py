@@ -23,7 +23,7 @@ import secrets
 import pytesseract
 
 from docx import Document
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
@@ -73,13 +73,26 @@ except ImportError:
 # auth.py — Shubhi's module (login portal + database)
 # Same try/except so the server works from backend/ or the repo root.
 try:
-    from backend.auth import auth_router, find_donor_accounts, require_user
+    try:
+        from backend.auth import auth_router, find_donor_accounts, require_user
+    except ImportError:
+        from auth import auth_router, find_donor_accounts, require_user
+except RuntimeError as exc:  # no DATABASE_URL: run everything else without accounts
+    auth_router = None
+    find_donor_accounts = None
+    logging.getLogger("uvicorn.error").warning("Login is switched off: %s", exc)
+
+    def require_user() -> dict:
+        raise HTTPException(status_code=503, detail="Donor sign-in is not set up on this server.")
+
+try:
+    from backend import whatsapp_bot
     from backend import notifications
 except ImportError:
-    from auth import auth_router, find_donor_accounts, require_user
+    import whatsapp_bot
     import notifications
 
-# Blood request alerts also reach donors who signed up through /api/auth.
+# Blood request alerts also reach donors who signed up through /api/auth (when login is on).
 notifications.account_lookup = find_donor_accounts
 
 # Resolve relative to this file so the server works from any working directory.
@@ -183,7 +196,8 @@ app.add_middleware(
 )
 
 # Register authentication routes (POST /api/auth/register, /login, /logout; GET /api/auth/me)
-app.include_router(auth_router)
+if auth_router is not None:
+    app.include_router(auth_router)
 
 MAX_FILE_SIZE = 10 * 1024 * 1024
 
@@ -985,6 +999,33 @@ def read_responses() -> dict[str, list[dict]]:
     return grouped
 
 
+def record_request_response(req_id: str, name: str, phone: str, blood_group: str,
+                            role: str = "donor", note: str = "") -> tuple[Optional[dict], int]:
+    """Add one acceptance. Returns (row, total accepted), or (None, total) if this phone already did."""
+    with _responses_lock:
+        existing = read_responses().get(req_id.upper(), [])
+        if any(re.sub(r"\D", "", r["Phone"])[-10:] == re.sub(r"\D", "", phone)[-10:] for r in existing):
+            return None, len(existing)
+        row = {
+            "Response_ID": f"RSP-{uuid.uuid4().hex[:8].upper()}",
+            "Request_ID": req_id,
+            "Donor_Name": name,
+            "Phone": phone,
+            "Blood_Group": blood_group,
+            "Responder_Role": role,
+            "Note": note.strip().replace("\n", " "),
+            "Accepted_At": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        }
+        REQUEST_RESPONSES_CSV.parent.mkdir(parents=True, exist_ok=True)
+        new_file = not REQUEST_RESPONSES_CSV.is_file() or REQUEST_RESPONSES_CSV.stat().st_size == 0
+        with REQUEST_RESPONSES_CSV.open("a", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=RESPONSE_FIELDS)
+            if new_file:
+                writer.writeheader()
+            writer.writerow({k: csv_safe(v) for k, v in row.items()})
+    return row, len(existing) + 1
+
+
 class AcceptRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=80)
     phone: str = Field(..., min_length=8, max_length=20)
@@ -1035,32 +1076,15 @@ def record_acceptance(req: dict, name: str, phone: str, blood_group: str, role: 
                       allow_existing: bool = False) -> tuple[dict, int]:
     """Append an "I can donate" row for this request. Returns (row, accepted count).
     The same phone twice is a 409, unless allow_existing (then the earlier row is kept)."""
-    req_id = req["Request_ID"]
-    with _responses_lock:
-        existing = read_responses().get(req_id.upper(), [])
-        same = [r for r in existing if re.sub(r"\D", "", r["Phone"])[-10:] == re.sub(r"\D", "", phone)[-10:]]
-        if same:
-            if allow_existing:
-                return same[0], len(existing)
-            raise HTTPException(status_code=409, detail="You have already accepted this request. Thank you!")
-        row = {
-            "Response_ID": f"RSP-{uuid.uuid4().hex[:8].upper()}",
-            "Request_ID": req_id,
-            "Donor_Name": name.strip(),
-            "Phone": phone,
-            "Blood_Group": blood_group,
-            "Responder_Role": role,
-            "Note": note.strip().replace("\n", " "),
-            "Accepted_At": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        }
-        REQUEST_RESPONSES_CSV.parent.mkdir(parents=True, exist_ok=True)
-        new_file = not REQUEST_RESPONSES_CSV.is_file() or REQUEST_RESPONSES_CSV.stat().st_size == 0
-        with REQUEST_RESPONSES_CSV.open("a", encoding="utf-8", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=RESPONSE_FIELDS)
-            if new_file:
-                writer.writeheader()
-            writer.writerow({k: csv_safe(v) for k, v in row.items()})
-    return row, len(existing) + 1
+    row, accepted = record_request_response(req["Request_ID"], name.strip(), phone, blood_group, role, note)
+    if row is not None:
+        return row, accepted
+    if not allow_existing:
+        raise HTTPException(status_code=409, detail="You have already accepted this request. Thank you!")
+    digits = re.sub(r"\D", "", phone)[-10:]
+    earlier = next(r for r in read_responses().get(req["Request_ID"].upper(), [])
+                   if re.sub(r"\D", "", r["Phone"])[-10:] == digits)
+    return earlier, accepted
 
 
 # ---------------------------------------------------------------------------
@@ -2045,3 +2069,137 @@ def create_action_card(payload: ActionCardRequest, request: Request):
 
     validation = validate_blood_request(fields, payload.language)
     return generate_action_card(req_id, fields, validation, payload.language)
+
+
+# ---------------------------------------------------------------------------
+# WhatsApp bot (Twilio Sandbox). The conversation itself is in whatsapp_bot.py.
+# ---------------------------------------------------------------------------
+
+def bot_read_document(content: bytes, mime_type: str) -> str:
+    if mime_type == "application/pdf":
+        return extract_pdf_text(content)[0]
+    return extract_image_text(content, mime_type or "image/jpeg")[0]
+
+
+def bot_transcribe(audio: bytes, mime_type: str) -> str:
+    response, _ = generate_with_fallback(get_gemini_client(), [
+        genai_types.Part.from_bytes(data=audio, mime_type=mime_type),
+        "Write down exactly what is said in this voice note, in the script of the language "
+        "spoken (English, Hindi or Telugu). Return only those words. If it is silent or "
+        "unclear, return nothing.",
+    ])
+    return (response.text or "").strip()
+
+
+def bot_extract_fields(text: str):
+    return extract_blood_request_from_text(text, get_gemini_client(), get_model_names())
+
+
+def bot_answer(text: str, language: str) -> str:
+    """Explain a report or answer a question for someone with limited reading practice."""
+    client = get_gemini_client()
+    passages = retrieve_platform_passages(text[:1500], client)
+    prompt = (
+        "You are the Blood Warriors WhatsApp helper for people with limited reading practice.\n"
+        f"{language_instruction(language)}\n"
+        "Explain the message below in short, simple sentences, under 150 words. Keep every "
+        "name, number and date exactly as written. Use plain text only, with no markdown "
+        "and no citation numbers. Use only the message and the platform information. "
+        "If something is unclear or not covered, say so. Do NOT diagnose, suggest medicines "
+        f"or change doses.\n{CONTACT_RULE}\n{USER_TEXT_RULE}\n\n"
+        f"PLATFORM INFORMATION:\n{format_passages(passages)}\n\n"
+        + user_block("USER MESSAGE", text)
+    )
+    response, _ = generate_with_fallback(client, prompt)
+    return (response.text or "").strip()
+
+
+def bot_record_response(request_id: str, donor: dict) -> bool:
+    req = find_patient_request(request_id)
+    due = iso_date(req["Required_By_Date"]) if req else None
+    if req is None or (due and due < date.today()) or notifications.is_closed(req["Request_ID"]):
+        return False
+    row, _ = record_request_response(
+        req["Request_ID"], donor["name"], donor["phone"], donor["blood_group"], note="WhatsApp"
+    )
+    return row is not None
+
+
+def bot_forget_responses(phone: str) -> None:
+    """Someone deleted their details from the bot: drop the acceptances the bot recorded for them."""
+    digits = re.sub(r"\D", "", phone)[-10:]
+    with _responses_lock:
+        if not REQUEST_RESPONSES_CSV.is_file():
+            return
+        with REQUEST_RESPONSES_CSV.open(encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.DictReader(f))
+        kept = [r for r in rows if not (r.get("Note") == "WhatsApp"
+                                        and re.sub(r"\D", "", r.get("Phone") or "")[-10:] == digits)]
+        if len(kept) == len(rows):
+            return
+        temp = REQUEST_RESPONSES_CSV.with_suffix(".tmp")
+        with temp.open("w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=RESPONSE_FIELDS, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(kept)
+        temp.replace(REQUEST_RESPONSES_CSV)
+
+
+_bot:Optional[whatsapp_bot.Bot] = None
+_bot_lock = threading.Lock()
+
+
+def get_whatsapp_bot() -> whatsapp_bot.Bot:
+    global _bot
+    with _bot_lock:
+        if _bot is None:
+            sandbox_number = os.environ["TWILIO_WHATSAPP_FROM"]
+            volunteers = os.getenv("WHATSAPP_VOLUNTEERS", "")
+            _bot = whatsapp_bot.Bot(
+                whatsapp_bot.BotServices(
+                    send=lambda to, text: whatsapp_bot.twilio_send(sandbox_number, to, text),
+                    fetch_media=whatsapp_bot.twilio_fetch_media,
+                    read_document=bot_read_document,
+                    transcribe=bot_transcribe,
+                    extract_fields=bot_extract_fields,
+                    answer=bot_answer,
+                    record_response=bot_record_response,
+                    forget_responses=bot_forget_responses,
+                    on_saved=notify_matching_donors,
+                    volunteers=tuple(v.strip() for v in volunteers.split(",") if v.strip()),
+                    helpline=BLOOD_WARRIORS_CONTACT["phone"],
+                ),
+                whatsapp_bot.BotStore(DATA_DIR / "whatsapp_bot.json"),
+            )
+            threading.Thread(target=_run_bot_timers, args=(_bot,), daemon=True).start()
+        return _bot
+
+
+def _run_bot_timers(bot: whatsapp_bot.Bot) -> None:
+    while True:
+        time.sleep(60)
+        try:
+            bot.tick()
+        except Exception:
+            logger.exception("WhatsApp timed follow-ups failed")
+
+
+@app.post("/whatsapp", include_in_schema=False)
+async def whatsapp_webhook(request: Request, background: BackgroundTasks):
+    """Twilio calls this for each message. Reply at once: OCR outlasts Twilio's 15-second limit."""
+    auth_token = os.getenv("TWILIO_AUTH_TOKEN", "")
+    if not auth_token or not os.getenv("TWILIO_ACCOUNT_SID") or not os.getenv("TWILIO_WHATSAPP_FROM"):
+        raise HTTPException(status_code=503, detail="WhatsApp is not configured. See backend/.env settings in the README.")
+
+    form = {key: str(value) for key, value in (await request.form()).items()}
+    scheme = request.headers.get("x-forwarded-proto", request.url.scheme)
+    url = os.getenv("WHATSAPP_WEBHOOK_URL") or f"{scheme}://{request.headers.get('host')}{request.url.path}"
+    if not whatsapp_bot.valid_twilio_signature(auth_token, url, form, request.headers.get("x-twilio-signature", "")):
+        raise HTTPException(status_code=403, detail="This request did not come from Twilio.")
+
+    background.add_task(
+        get_whatsapp_bot().handle_message,
+        form.get("From", ""), form.get("Body", ""), form.get("MediaUrl0", ""), form.get("MediaContentType0", ""),
+        form.get("Latitude", ""), form.get("Longitude", ""), form.get("MessageSid", ""),
+    )
+    return Response("<Response/>", media_type="application/xml")

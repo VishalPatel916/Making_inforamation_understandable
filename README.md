@@ -22,8 +22,8 @@ Create `backend/.env`:
 ```text
 GEMINI_API_KEY=your_api_key_here
 
-# Neon Postgres for donor/patient accounts (/api/auth). Required: the server will not
-# start without it.
+# Neon Postgres for donor/patient accounts (/api/auth). Without it the app still runs,
+# but sign-in and the donor inbox are switched off (registry donors are still alerted).
 DATABASE_URL=postgresql://user:pass@ep-xxx.neon.tech/neondb?sslmode=require
 
 # The real Blood Warriors helpline. Without it the app shows no number at all:
@@ -193,3 +193,65 @@ cd backend
 ```
 
 `backend/scripts/ocr_demo.py image.jpg` runs the OCR on an image by hand (it calls Gemini).
+
+## WhatsApp bot (demo)
+
+Patients, donors and volunteers can use Blood Warriors from WhatsApp, in English, Hindi or
+Telugu, by text, photo, PDF or voice note. The demo uses the free Twilio WhatsApp Sandbox, so
+no business account is needed. The code is in `backend/whatsapp_bot.py`.
+
+Setup:
+
+1. In the Twilio console open **Messaging → Try it out → Send a WhatsApp message**. From each
+   demo phone, send the `join <code>` message shown there to the sandbox number.
+2. Add these to `backend/.env`:
+
+   ```text
+   TWILIO_ACCOUNT_SID=...
+   TWILIO_AUTH_TOKEN=...
+   TWILIO_WHATSAPP_FROM=whatsapp:+<sandbox number>
+   WHATSAPP_VOLUNTEERS=whatsapp:+91XXXXXXXXXX
+   WHATSAPP_WEBHOOK_URL=https://<your-ngrok-url>/whatsapp
+   ```
+
+   `WHATSAPP_VOLUNTEERS` is a comma-separated list. Those numbers receive requests to approve.
+3. Start the backend and a tunnel:
+
+   ```bash
+   backend/.venv/bin/python -m uvicorn backend.main:app --port 8000
+   ngrok http 8000
+   ```
+
+4. In the sandbox settings set **When a message comes in** to the same `/whatsapp` URL, method
+   **POST**. Restart the backend whenever the ngrok URL changes.
+
+The bot's first question is whether someone is a patient or a donor. It then asks for their
+location, either shared from WhatsApp or as a typed city or pincode, and names the nearest
+hospital from `backend/hospitals.csv`. Patients can pick that hospital for their request and
+can have a report explained. Donors get alerts for hospitals within 50 km.
+
+`backend/hospitals.csv` is a **placeholder**: it holds the hospitals named in the sample
+`patient_side.csv`, with coordinates from OpenStreetMap (`Location_Precision` is `city` where
+only the city centre was usable). Replace it with Blood Warriors' real partner hospitals
+before showing it to anyone as "our network".
+
+Volunteers reply to the bot with:
+
+| Message | What it does |
+| --- | --- |
+| `APPROVE P1` | Saves the request, sends the family an action card, alerts matching donors |
+| `REJECT P1` | Tells the family the request could not be confirmed |
+| `DONATED 9876543210` | Records a donation and starts that donor's waiting period |
+| `CLOSE REQ-10101` | Closes a request and stops alerts |
+
+Donor alerts go out in up to 3 waves, 15 minutes apart, to 3 donors per unit needed: same blood
+group first, then the closest. They stop once enough donors say yes. If nobody approves a request
+within 30 minutes, volunteers get a reminder and the family gets the helpline (`CONTACT_PHONE`).
+
+Anyone can type `menu`, `help`, `language`, `status`, `done` (blood arranged), `stop` or
+`delete` (removes their details from the bot). Conversations and donors are stored in
+`data/whatsapp_bot.json`, which is gitignored because it holds real phone numbers.
+
+Demo limits: sandbox testers re-join after about 72 hours, the sandbox can only message someone
+within 24 hours of their last message (so ask demo donors to message the bot first), and replies
+are text only. Messages pass through Twilio, ngrok and Gemini, so use invented patient details.
