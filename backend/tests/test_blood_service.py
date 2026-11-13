@@ -5,6 +5,7 @@ import pytest
 
 import blood_service as bs
 from blood_service import BloodRequestFields
+from conftest import TEST_STORE
 
 
 @pytest.mark.parametrize("raw, expected", [
@@ -96,6 +97,7 @@ def test_concurrent_saves_get_unique_ids(requests_csv):
     assert len(bs.read_request_rows()) == 20
 
 
+@pytest.mark.skipif(TEST_STORE == "db", reason="CSV storage only")
 def test_read_error_is_raised_not_reset_to_first_id(requests_csv):
     requests_csv.write_bytes(b"\xff\xfe\x00broken")
     with pytest.raises(Exception):
@@ -111,6 +113,7 @@ def test_malformed_rows_are_skipped_and_newest_comes_first(requests_csv):
     assert [r["Blood_Group_Required"] for r in rows] == ["A+", "O-"]
 
 
+@pytest.mark.skipif(TEST_STORE == "db", reason="CSV storage only")
 def test_saved_values_are_formula_safe(requests_csv):
     bs.save_new_request(complete_fields(hospital_name="=cmd|' /C calc'!A0"))
     assert bs.read_request_rows()[0]["Hospital_Name"].startswith("'=")

@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 import blood_service
 import main
+from conftest import TEST_STORE
 
 client = TestClient(main.app)
 
@@ -79,6 +80,7 @@ def test_accept_needs_consent():
     assert r.status_code == 400
 
 
+@pytest.mark.skipif(TEST_STORE == "db", reason="CSV storage only")
 def test_accepted_names_are_formula_safe():
     req_id = add_request(2)
     client.post(f"/api/blood-requests/{req_id}/accept", json={

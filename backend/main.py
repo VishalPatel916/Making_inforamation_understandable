@@ -89,11 +89,16 @@ except RuntimeError as exc:  # no DATABASE_URL: run everything else without acco
         return None
 
 try:
-    from backend import whatsapp_bot
-    from backend import notifications
+    from backend import db, migrate, notifications, whatsapp_bot
 except ImportError:
-    import whatsapp_bot
+    import db
+    import migrate
     import notifications
+    import whatsapp_bot
+
+# The first time the server reaches an empty database, copy in the requests already kept
+# in data/*.csv (or the sample patient_side.csv), so nothing is lost by switching.
+db.on_first_ready.append(migrate.import_csv_if_empty)
 
 # Blood request alerts also reach donors who signed up through /api/auth (when login is on).
 notifications.account_lookup = find_donor_accounts
@@ -1021,9 +1026,14 @@ def blood_group_match(donor: str, recipient: str, component: str) -> Optional[bo
 
 def read_responses() -> dict[str, list[dict]]:
     """Acceptances grouped by Request_ID."""
+    if db.enabled():
+        grouped: dict[str, list[dict]] = {}
+        for row in db.select("request_responses", RESPONSE_FIELDS):
+            grouped.setdefault(row["Request_ID"].upper(), []).append(row)
+        return grouped
     if not REQUEST_RESPONSES_CSV.is_file():
         return {}
-    grouped: dict[str, list[dict]] = {}
+    grouped = {}
     with REQUEST_RESPONSES_CSV.open(encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f):
             if None in row or not (row.get("Request_ID") or "").strip():
@@ -1050,6 +1060,9 @@ def record_request_response(req_id: str, name: str, phone: str, blood_group: str
             "Note": note.strip().replace("\n", " "),
             "Accepted_At": time.strftime("%Y-%m-%dT%H:%M:%S"),
         }
+        if db.enabled():
+            db.insert("request_responses", RESPONSE_FIELDS, [row])
+            return row, len(existing) + 1
         REQUEST_RESPONSES_CSV.parent.mkdir(parents=True, exist_ok=True)
         new_file = not REQUEST_RESPONSES_CSV.is_file() or REQUEST_RESPONSES_CSV.stat().st_size == 0
         with REQUEST_RESPONSES_CSV.open("a", encoding="utf-8", newline="") as f:
@@ -2183,6 +2196,12 @@ def bot_record_response(request_id: str, donor: dict) -> bool:
 def bot_forget_responses(phone: str) -> None:
     """Someone deleted their details from the bot: drop the acceptances the bot recorded for them."""
     digits = re.sub(r"\D", "", phone)[-10:]
+    if db.enabled():
+        for rows in read_responses().values():
+            for r in rows:
+                if r["Note"] == "WhatsApp" and re.sub(r"\D", "", r["Phone"])[-10:] == digits:
+                    db.query("DELETE FROM request_responses WHERE response_id = $1", [r["Response_ID"]])
+        return
     with _responses_lock:
         if not REQUEST_RESPONSES_CSV.is_file():
             return

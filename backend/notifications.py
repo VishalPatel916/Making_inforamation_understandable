@@ -28,8 +28,10 @@ from pathlib import Path
 from typing import Callable, Optional
 
 try:
+    from backend import db
     from backend.blood_service import DATA_DIR, ROOT, csv_safe, normalize_blood_group
 except ImportError:
+    import db
     from blood_service import DATA_DIR, ROOT, csv_safe, normalize_blood_group
 
 logger = logging.getLogger("uvicorn.error")
@@ -224,6 +226,8 @@ def _rewrite_csv(path: Path, fields: list[str], rows: list[dict]) -> None:
 
 
 def read_notifications() -> list[dict]:
+    if db.enabled():
+        return db.select("donor_notifications", NOTIFICATION_FIELDS)
     return _read_csv(NOTIFICATIONS_CSV, NOTIFICATION_FIELDS, "Notification_ID")
 
 
@@ -237,7 +241,9 @@ def notifications_by_request() -> dict[str, list[dict]]:
 def read_status_log() -> dict[str, list[dict]]:
     """Status changes per request, oldest first."""
     grouped: dict[str, list[dict]] = {}
-    for row in _read_csv(STATUS_CSV, STATUS_FIELDS, "Request_ID"):
+    rows = (db.select("request_status", STATUS_FIELDS) if db.enabled()
+            else _read_csv(STATUS_CSV, STATUS_FIELDS, "Request_ID"))
+    for row in rows:
         grouped.setdefault(row["Request_ID"].upper(), []).append(row)
     return grouped
 
@@ -245,6 +251,10 @@ def read_status_log() -> dict[str, list[dict]]:
 def log_status(request_id: str, status: str, note: str = "", by: str = "system") -> dict:
     row = {"Request_ID": request_id, "Status": status, "Note": (note or "").replace("\n", " ").strip(),
            "Updated_By": by, "Updated_At": now_iso()}
+    if db.enabled():
+        db.insert("request_status", STATUS_FIELDS, [row],
+                  extra={"status_id": lambda r: "ST-" + uuid.uuid4().hex[:12].upper()})
+        return row
     with _lock:
         _append_csv(STATUS_CSV, STATUS_FIELDS, [row])
     return row
@@ -307,7 +317,9 @@ def dispatch_request(request: dict) -> dict:
                 "Eligible_Hint": "" if hint is None else ("yes" if hint else "no"),
                 "Status": "pending", "Note": "", "Created_At": now_iso(), "Responded_At": "",
             })
-        if new_rows:
+        if new_rows and db.enabled():
+            db.insert("donor_notifications", NOTIFICATION_FIELDS, new_rows)
+        elif new_rows:
             _append_csv(NOTIFICATIONS_CSV, NOTIFICATION_FIELDS, new_rows)
     total = len(existing) + len(new_rows)
     if new_rows:
@@ -358,7 +370,12 @@ def respond(notification_id: str, user: dict, action: str, note: str = "") -> tu
         target["Status"] = new_status
         target["Note"] = (note or "").replace("\n", " ").strip()[:300]
         target["Responded_At"] = now_iso()
-        _rewrite_csv(NOTIFICATIONS_CSV, NOTIFICATION_FIELDS, rows)
+        if db.enabled():
+            db.query("UPDATE donor_notifications SET status = $2, note = $3, responded_at = $4 "
+                     "WHERE notification_id = $1",
+                     [target["Notification_ID"], target["Status"], target["Note"], target["Responded_At"]])
+        else:
+            _rewrite_csv(NOTIFICATIONS_CSV, NOTIFICATION_FIELDS, rows)
     return target, previous
 
 

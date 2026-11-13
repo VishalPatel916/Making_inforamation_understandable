@@ -169,18 +169,30 @@ Other endpoints: `/api/contact` (helpline; `configured` is false when no number 
 
 ## Data
 
-New requests and donor replies hold real names and phone numbers, so they are written to
-`data/` (git-ignored), never to tracked files:
+With `DATABASE_URL` set, everything is stored in the shared **Neon database**, so every
+server (each teammate's laptop, a deployed server, the WhatsApp bot) sees the same data
+(`backend/db.py`):
 
-- `data/patient_requests.csv`: created on first start as a copy of the sample
-  `patient_side.csv` (synthetic records, all dated October 2026). Set `BLOOD_REQUESTS_CSV`
-  or `DATA_DIR` to use another location.
-- `data/request_responses.csv`: donors who accepted a request (`REQUEST_RESPONSES_CSV`).
-- `data/donors.csv`: donor registry, created on first start from `donor_side.csv` (`DONORS_CSV`).
-- `data/donor_notifications.csv`: one row per donor alerted for a request, with their reply
-  (`DONOR_NOTIFICATIONS_CSV`).
-- `data/request_status.csv`: every status change per request, newest last, as an audit trail
-  (`REQUEST_STATUS_CSV`).
+| Table | Holds |
+| --- | --- |
+| `users` | accounts (patients, donors, volunteers) |
+| `blood_requests` | every blood request; `REQ-` numbers are assigned by the database |
+| `donor_notifications` | one row per donor alerted for a request, with their reply |
+| `request_responses` | donors who said "I can donate" |
+| `request_status` | every status change per request (audit trail) |
+
+The first time a server finds `blood_requests` empty, it copies in the CSV data from
+`data/` (or the sample `patient_side.csv`). To copy a laptop's local requests into the
+shared database later, run `backend\.venv\Scripts\python backend\scripts\import_csv_to_db.py`
+(rows already in the database are skipped).
+
+Still files: `data/donors.csv` (the donor registry, a copy of the sample `donor_side.csv`)
+and `data/whatsapp_bot.json` (the bot's conversations).
+
+**Without `DATABASE_URL`** (local testing only) the same data goes to CSV files in `data/`
+(git-ignored): `patient_requests.csv`, `request_responses.csv`, `donor_notifications.csv`,
+`request_status.csv`. `BLOOD_DATA_STORE=csv` or `=db` forces one or the other. The tests use
+CSV by default; `TEST_STORE=db` runs them all against an in-memory SQL database instead.
 
 Dates are stored as `YYYY-MM-DD` ("tomorrow", "Friday" and "24/10" are converted when a
 request is read). Malformed rows are skipped and logged instead of breaking the lists.

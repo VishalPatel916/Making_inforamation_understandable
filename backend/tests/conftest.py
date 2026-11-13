@@ -26,6 +26,11 @@ for name in ("DONORS_CSV", "DONOR_NOTIFICATIONS_CSV", "REQUEST_STATUS_CSV"):
 os.environ.setdefault("DATABASE_URL", "postgresql://test:test@db.invalid/test")
 sys.path.insert(0, str(BACKEND))
 
+# Blood request storage: the CSV fallback by default; TEST_STORE=db runs every test
+# against a real SQL database instead (in-memory SQLite standing in for Neon).
+TEST_STORE = os.getenv("TEST_STORE", "csv").strip().lower()
+os.environ["BLOOD_DATA_STORE"] = "db" if TEST_STORE == "db" else "csv"
+
 
 def pytest_sessionfinish(session, exitstatus):
     shutil.rmtree(TMP, ignore_errors=True)
@@ -69,3 +74,47 @@ def signed_in_volunteer(monkeypatch):
 def sign_in_as(monkeypatch, user):
     import main
     monkeypatch.setattr(main, "current_user_or_none", lambda request: user)
+
+
+def sqlite_executor():
+    """A db.executor backed by in-memory SQLite. Like Neon's HTTP API, every parameter is
+    sent as a string."""
+    import re
+    import sqlite3
+    import threading
+
+    conn = sqlite3.connect(":memory:", check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    lock = threading.Lock()
+
+    def execute(sql, params):
+        with lock:
+            cur = conn.execute(re.sub(r"\$(\d+)", r"?\1", sql),
+                               [None if p is None else str(p) for p in params])
+            rows = [dict(r) for r in cur.fetchall()] if cur.description else []
+            conn.commit()
+            return rows
+
+    return execute, conn
+
+
+@pytest.fixture
+def sqlite_db(monkeypatch):
+    """Switch blood request storage to a fresh SQL database for one test."""
+    import db
+
+    execute, conn = sqlite_executor()
+    monkeypatch.setattr(db, "MODE", "db")
+    monkeypatch.setattr(db, "executor", execute)
+    monkeypatch.setattr(db, "on_first_ready", [])
+    db.reset_for_tests()
+    yield conn
+    db.reset_for_tests()
+    conn.close()
+
+
+@pytest.fixture(autouse=True)
+def store_for_this_run(request):
+    """With TEST_STORE=db, every test gets its own empty SQL database."""
+    if TEST_STORE == "db":
+        request.getfixturevalue("sqlite_db")
