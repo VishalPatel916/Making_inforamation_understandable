@@ -509,6 +509,8 @@ def validate_blood_request(fields: BloodRequestFields, preferred_lang: str = "en
         ambiguous.append(f"Uncertain blood group format: '{fields.blood_group_required}'")
     if fields.required_by_date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fields.required_by_date):
         ambiguous.append(f"Required date is not a date: '{fields.required_by_date}'")
+    if fields.attendant_contact and not re.fullmatch(r"[6-9]\d{9}", fields.attendant_contact):
+        ambiguous.append(f"Contact number is not a 10-digit mobile number: '{fields.attendant_contact}'")
 
     if not missing and not ambiguous:
         status = "READY FOR BROADCAST"

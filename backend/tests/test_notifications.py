@@ -192,8 +192,10 @@ def test_ngo_closes_request():
     assert client.get("/api/blood-requests/records?status=Donors notified").json()["count"] == 1
 
 
-def test_ngo_actions_need_the_volunteer_code(monkeypatch):
+def test_ngo_actions_need_a_volunteer(monkeypatch):
     req_id = save_request()["request_id"]
+    from conftest import sign_in_as
+    sign_in_as(monkeypatch, ACCOUNTS[0])                  # a donor, not a volunteer
     monkeypatch.setattr(main, "VOLUNTEER_TOKEN", "secret-code")
     assert client.post(f"/api/blood-requests/{req_id}/status", json={"status": "Closed"}).status_code == 401
     assert client.post(f"/api/blood-requests/{req_id}/notify").status_code == 401

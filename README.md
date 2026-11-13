@@ -48,7 +48,19 @@ the API on the same origin, so no CORS setup is needed.
 
 ## What the app does
 
-The user picks a language (English, Hindi, Telugu) and one of three roles.
+The app opens on a sign-in page; the account decides the role. **Create account** asks
+whether the person is a patient/caregiver or a blood donor. Volunteer accounts are only
+created by Blood Warriors (`backend/scripts/seed_volunteer.py`) and are the only accounts
+that can open the volunteer screens. Guests ("Patient information" / "Donor information")
+get information only: explain, ask, eligibility and guides, but not requesting blood or the
+blood request list (those endpoints return 401 without an account). English is the default;
+the **EN | हि | తె** switch in the top-right corner changes the language in one click. When
+login is switched off (no `DATABASE_URL`), the blood request system is open, for local
+development only.
+
+The 👤 button opens **My profile** (`PUT /api/auth/me`): name, phone, blood group, city and
+address can be changed, and the password too (the current password is required). Email
+and account type stay fixed. Sign out is in the same panel.
 
 ### Patient / caregiver
 
@@ -64,8 +76,12 @@ The user picks a language (English, Hindi, Telugu) and one of three roles.
   (`DELETE /api/session/{id}`) and clears any answer built from it.
 - **Follow-up questions**: `/api/chat`.
 - **Request blood** (🩸 Request tab): the triage screen in patient wording. The request is
-  checked for missing details (`/api/blood-requests/process-text` or `/process-file`) and,
-  once complete, **Send request to Blood Warriors** saves it (`/api/blood-requests/save`).
+  checked for missing details (`/api/blood-requests/process-text` or `/process-file`).
+  Missing or unclear details (blood group, units, hospital, city, a 10-digit mobile number,
+  a date from today on) come back as a **form with one required box per field**; it is
+  checked in the browser and again on the server (`/api/blood-requests/check`, no AI call,
+  nothing saved). Only once every box is valid can **Send request to Blood Warriors** save
+  it (`/api/blood-requests/save`, which rejects incomplete requests too).
   Donors then see it in the anonymous list; the name and phone stay with volunteers.
   Saving also **alerts every registered donor with the same blood group in the same city**
   and the Blood Warriors team (see *Blood request alerts* below); the confirmation says how

@@ -64,22 +64,45 @@ backend\.venv\Scripts\python -m uvicorn backend.main:app --reload --port 8000
 Then open **http://127.0.0.1:8000/app** in your browser. Press `Ctrl+C` in the terminal to
 stop the server.
 
-## 4. Try the blood request feature
+## 4. Create a volunteer account
 
-1. **As a donor:** choose the donor role, then on Home tap **Create donor account**. Use a
-   city that has donors in `donor_side.csv`, for example A+ in Nagpur.
-2. **As a patient:** switch role and open the 🩸 **Request** tab. Describe a matching
-   request (for example A+ blood in Nagpur), then tap **Send request**. The confirmation
-   says how many donors were notified.
-3. **As the donor again:** the request appears on Home with **I can donate** and
+Volunteers can't sign up in the app. Blood Warriors creates their accounts with this
+script (it asks for the password without showing it):
+
+```powershell
+backend\.venv\Scripts\python backend\scripts\seed_volunteer.py --name "Asha Rao" --email asha@bloodwarriors.in --phone 9876543210
+```
+
+Running it again for the same email resets that account's password.
+
+## 5. Try the app
+
+The app opens on the **sign-in page**. Use the **EN | हि | తె** switch in the top-right
+corner to change the language at any time.
+
+- **Guests** ("Patient information" / "Donor information" at the bottom of the sign-in page)
+  can explain notices, ask questions, and use the donor eligibility checker and guides. They
+  can't request blood or see blood requests.
+- **Create account** asks whether you are a **patient or caregiver** or a **blood donor**.
+  The account decides which screens you see.
+
+To try blood requests:
+
+1. **Donor:** create a donor account in a city that has donors in `donor_side.csv`, for
+   example A+ in Nagpur.
+2. **Patient:** sign out (👤 in the header), create a patient account, open the 🩸
+   **Request** tab and describe a matching request (for example A+ blood in Nagpur). The
+   confirmation says how many donors were notified.
+3. **Donor again:** sign back in; the request appears on Home with **I can donate** and
    **Not this time** buttons.
-4. **As a volunteer:** open the 📊 **Database** tab to see the request's status, donor
-   replies, call and WhatsApp links, and the **Mark fulfilled** / **Close** buttons.
+4. **Volunteer:** sign in with the account from step 4 and open the 📊 **Database** tab
+   to see the request's status, donor replies, call and WhatsApp links, and the
+   **Mark fulfilled** / **Close** buttons.
 
 Runtime data (requests, notifications, statuses) is written to the `data\` folder, which
 git ignores. Delete that folder to start fresh.
 
-## 5. Run the tests (optional)
+## 6. Run the tests (optional)
 
 ```powershell
 cd backend

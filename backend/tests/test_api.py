@@ -87,15 +87,46 @@ def test_accepted_names_are_formula_safe():
         assert list(csv.DictReader(f))[0]["Donor_Name"].startswith("'=")
 
 
-def test_volunteer_data_needs_the_code_when_one_is_set(monkeypatch):
+def test_volunteer_screens_need_a_volunteer_account_or_the_code(monkeypatch):
+    from conftest import sign_in_as
     req_id = add_request(2)
-    assert client.get("/api/blood-requests/records").status_code == 200  # this computer, no code set
+    assert client.get("/api/blood-requests/records").status_code == 200  # signed-in volunteer
+    for user in (None, {"id": 1, "role": "donor"}, {"id": 2, "role": "patient"}):
+        sign_in_as(monkeypatch, user)
+        assert client.get("/api/blood-requests/records").status_code == 401
+        assert client.get(f"/api/blood-requests/{req_id}").status_code == 401
+        assert client.post("/api/blood-requests/action-card", json={"request_id": req_id}).status_code == 401
     monkeypatch.setattr(main, "VOLUNTEER_TOKEN", "secret-code")
-    assert client.get("/api/blood-requests/records").status_code == 401
-    assert client.get(f"/api/blood-requests/{req_id}").status_code == 401
-    assert client.post("/api/blood-requests/action-card", json={"request_id": req_id}).status_code == 401
     ok = client.get("/api/blood-requests/records", headers={"X-Volunteer-Token": "secret-code"})
     assert ok.status_code == 200 and ok.json()["requests"][0]["Request_ID"] == req_id
+
+
+def test_guests_cannot_use_the_blood_request_system(monkeypatch):
+    from conftest import sign_in_as
+    req_id = add_request(2)
+    sign_in_as(monkeypatch, None)
+    assert client.get("/api/blood-requests").status_code == 401
+    assert accept(req_id).status_code == 401
+    body = {"fields": {"blood_group_required": "A+", "units_required": 1, "hospital_name": "X",
+                       "attendant_contact": "9876543210", "required_by_date": "today"}}
+    assert client.post("/api/blood-requests/save", json=body).status_code == 401
+    assert client.post("/api/blood-requests/process-text", json={"text": "need A+"}).status_code == 401
+    # information stays open to guests
+    assert client.get("/api/contact").status_code == 200
+    # any signed-in account can use it
+    sign_in_as(monkeypatch, {"id": 3, "role": "patient", "name": "P"})
+    assert client.get("/api/blood-requests").status_code == 200
+    assert client.post("/api/blood-requests/save", json=body).status_code == 200
+
+
+def test_without_login_configured_only_the_code_protects(monkeypatch):
+    from conftest import sign_in_as
+    sign_in_as(monkeypatch, None)
+    monkeypatch.setattr(main, "auth_router", None)
+    assert client.get("/api/blood-requests").status_code == 200
+    assert client.get("/api/blood-requests/records").status_code == 200
+    monkeypatch.setattr(main, "VOLUNTEER_TOKEN", "secret-code")
+    assert client.get("/api/blood-requests/records").status_code == 401
 
 
 def test_saving_is_rate_limited(monkeypatch):

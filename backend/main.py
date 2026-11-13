@@ -74,9 +74,9 @@ except ImportError:
 # Same try/except so the server works from backend/ or the repo root.
 try:
     try:
-        from backend.auth import auth_router, find_donor_accounts, require_user
+        from backend.auth import auth_router, find_donor_accounts, optional_user, require_user
     except ImportError:
-        from auth import auth_router, find_donor_accounts, require_user
+        from auth import auth_router, find_donor_accounts, optional_user, require_user
 except RuntimeError as exc:  # no DATABASE_URL: run everything else without accounts
     auth_router = None
     find_donor_accounts = None
@@ -84,6 +84,9 @@ except RuntimeError as exc:  # no DATABASE_URL: run everything else without acco
 
     def require_user() -> dict:
         raise HTTPException(status_code=503, detail="Donor sign-in is not set up on this server.")
+
+    def optional_user(authorization: str) -> None:
+        return None
 
 try:
     from backend import whatsapp_bot
@@ -148,18 +151,42 @@ CONTACT_RULE = (
 # ---------------------------------------------------------------------------
 # Who may see volunteer data, and how often anyone may write
 # ---------------------------------------------------------------------------
-# Volunteer screens show patient names and phone numbers. For now they are open to
-# everyone. To protect them, set VOLUNTEER_TOKEN in backend/.env: they then need that
-# access code (the page asks for it and sends it as X-Volunteer-Token).
+# Volunteer screens show patient names and phone numbers: only verified volunteer
+# accounts (added with scripts/seed_volunteer.py) may open them. VOLUNTEER_TOKEN in
+# backend/.env is an extra access code for tools (sent as X-Volunteer-Token).
+# The blood request system (requesting, seeing and accepting requests) needs any
+# signed-in account; guests only get information (explain, ask, eligibility, guides).
+# When login is switched off (no DATABASE_URL) nobody could sign in, so for local
+# development these checks then fall back to the access code alone.
 VOLUNTEER_TOKEN = os.getenv("VOLUNTEER_TOKEN", "").strip()
 
 
+def current_user_or_none(request: Request) -> Optional[dict]:
+    return optional_user(request.headers.get("authorization", ""))
+
+
+def login_enabled() -> bool:
+    return auth_router is not None
+
+
 def require_volunteer(request: Request) -> None:
-    if not VOLUNTEER_TOKEN:
+    user = current_user_or_none(request)
+    if user and user["role"] == "volunteer":
         return
     given = request.headers.get("x-volunteer-token", "")
-    if not secrets.compare_digest(given.encode(), VOLUNTEER_TOKEN.encode()):
-        raise HTTPException(status_code=401, detail="Enter the volunteer access code to see this.")
+    if VOLUNTEER_TOKEN and secrets.compare_digest(given.encode(), VOLUNTEER_TOKEN.encode()):
+        return
+    if not VOLUNTEER_TOKEN and not login_enabled():
+        return
+    raise HTTPException(status_code=401, detail="Please sign in with a Blood Warriors volunteer account.")
+
+
+def require_member(request: Request) -> Optional[dict]:
+    """Any signed-in account (patient, donor or volunteer)."""
+    user = current_user_or_none(request)
+    if user or not login_enabled():
+        return user
+    raise HTTPException(status_code=401, detail="Please sign in or create an account to use blood requests.")
 
 
 _rate_hits: dict[str, list[float]] = {}
@@ -198,6 +225,13 @@ app.add_middleware(
 # Register authentication routes (POST /api/auth/register, /login, /logout; GET /api/auth/me)
 if auth_router is not None:
     app.include_router(auth_router)
+else:
+    # Say why, instead of a bare "Not Found", when the page tries to sign in
+    @app.api_route("/api/auth/{rest:path}", methods=["GET", "POST"], include_in_schema=False)
+    def auth_switched_off(rest: str):
+        raise HTTPException(status_code=503, detail=(
+            "Donor accounts are switched off on this server: DATABASE_URL is missing "
+            "from backend/.env. Ask the team for it, then restart the server."))
 
 MAX_FILE_SIZE = 10 * 1024 * 1024
 
@@ -913,7 +947,7 @@ def int_or(value, default: int = 0) -> int:
 URGENCY_ORDER = {"Critical": 0, "High": 1, "Normal": 2}
 
 
-@app.get("/api/blood-requests")
+@app.get("/api/blood-requests", dependencies=[Depends(require_member)])
 def blood_requests():
     """Anonymous blood requests: open ones first (most urgent, soonest), then expired ones,
     which the page hides unless asked. Malformed rows are skipped, not fatal."""
@@ -1035,7 +1069,7 @@ class AcceptRequest(BaseModel):
     consent: bool = Field(..., description="Agreed to share name and phone with Blood Warriors")
 
 
-@app.post("/api/blood-requests/{request_id}/accept")
+@app.post("/api/blood-requests/{request_id}/accept", dependencies=[Depends(require_member)])
 def accept_blood_request(request_id: str, payload: AcceptRequest, request: Request):
     """Record that a donor (or a volunteer donating) can give blood for a request."""
     rate_limit(request, "accept", ACCEPT_LIMIT_PER_HOUR)
@@ -1547,11 +1581,11 @@ def platform_ask(request: PlatformAskRequest):
 # actions; anything not allowed for the role is dropped here before it gets there.
 
 AGENT_ACTIONS_BY_ROLE = {
-    "patient": {"navigate", "set_language", "switch_role", "explain", "ask", "follow_up",
+    "patient": {"navigate", "set_language", "explain", "ask", "follow_up",
                 "add_calendar", "show_helpline", "triage"},
-    "donor": {"navigate", "set_language", "switch_role", "explain", "ask", "follow_up",
+    "donor": {"navigate", "set_language", "explain", "ask", "follow_up",
               "add_calendar", "show_helpline", "eligibility", "donation_date", "filter_requests"},
-    "coordinator": {"navigate", "set_language", "switch_role", "triage", "filter_records",
+    "coordinator": {"navigate", "set_language", "triage", "filter_records",
                     "filter_requests", "show_helpline"},
 }
 
@@ -1633,7 +1667,6 @@ AGENT_TOOL_GUIDE = (
     "Actions you can use (only the ones allowed for this role are carried out):\n"
     "- navigate(screen): open a screen.\n"
     "- set_language(language): switch the app to en, hi or te.\n"
-    "- switch_role(role): patient, donor or coordinator.\n"
     "- explain(mode, text): explain the notice on the Ask & Explain screen (or the text the user "
     "dictates). The app reads the summary aloud afterwards, so just say you are explaining it.\n"
     "- ask(text, topic): answer a general question from the Blood Warriors knowledge base (schemes, "
@@ -1929,7 +1962,8 @@ def _save_and_card(extracted, validation, language: str, request: Request):
     return req_id, generate_action_card(req_id, extracted, validation, language)
 
 
-@app.post("/api/blood-requests/process-text", response_model=ProcessBloodRequestResponse)
+@app.post("/api/blood-requests/process-text", response_model=ProcessBloodRequestResponse,
+          dependencies=[Depends(require_member)])
 def process_blood_request_text(payload: ProcessTextBloodRequest, request: Request):
     """
     Process informal text/WhatsApp message:
@@ -1960,7 +1994,8 @@ def process_blood_request_text(payload: ProcessTextBloodRequest, request: Reques
     )
 
 
-@app.post("/api/blood-requests/process-file", response_model=ProcessBloodRequestResponse)
+@app.post("/api/blood-requests/process-file", response_model=ProcessBloodRequestResponse,
+          dependencies=[Depends(require_member)])
 async def process_blood_request_file(
     request: Request,
     file: UploadFile = File(...),
@@ -2003,7 +2038,7 @@ class SaveRequestPayload(BaseModel):
     fields: BloodRequestFields
 
 
-@app.post("/api/blood-requests/save")
+@app.post("/api/blood-requests/save", dependencies=[Depends(require_member)])
 def save_blood_request(payload: SaveRequestPayload, request: Request):
     """Save a confirmed request. It must be complete: no made-up units, dates or groups."""
     rate_limit(request, "save", SAVE_LIMIT_PER_HOUR)
@@ -2028,13 +2063,33 @@ def save_blood_request(payload: SaveRequestPayload, request: Request):
     }
 
 
+class CheckFieldsPayload(BaseModel):
+    fields: BloodRequestFields
+    preferred_language: str = Field("en", description="en, hi, or te")
+
+
+@app.post("/api/blood-requests/check", response_model=ProcessBloodRequestResponse,
+          dependencies=[Depends(require_member)])
+def check_blood_request_fields(payload: CheckFieldsPayload):
+    """Check a request again after the missing details were filled in the form
+    (no Gemini call, nothing saved)."""
+    fields = finalize_fields(payload.fields.model_copy())
+    validation = validate_blood_request(fields, payload.preferred_language)
+    return ProcessBloodRequestResponse(
+        extracted_fields=fields,
+        validation=validation,
+        action_card=generate_action_card(PREVIEW_ID, fields, validation, payload.preferred_language),
+    )
+
+
 class ActionCardRequest(BaseModel):
     request_id: Optional[str] = None
     fields: Optional[BloodRequestFields] = None
     language: str = "en"
 
 
-@app.post("/api/blood-requests/action-card", response_model=ActionCard)
+@app.post("/api/blood-requests/action-card", response_model=ActionCard,
+          dependencies=[Depends(require_member)])
 def create_action_card(payload: ActionCardRequest, request: Request):
     """Generate an Action Card in English, Hindi, or Telugu. Building it from a saved
     request ID reads its contacts, so that path is volunteers only."""

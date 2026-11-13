@@ -35,6 +35,7 @@ import os
 import re
 import secrets
 import urllib.parse
+from pathlib import Path
 from hashlib import pbkdf2_hmac
 from typing import Any
 
@@ -47,7 +48,8 @@ from pydantic import BaseModel, Field, field_validator
 # Load environment variables from backend/.env
 # ---------------------------------------------------------------------------
 
-load_dotenv()
+# Next to this file, so it is found whichever folder the server is started from.
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
@@ -128,13 +130,19 @@ def _execute(sql: str, params: list[Any] | None = None) -> None:
     _query(sql, params)
 
 
+_table_ready = False
+
+
 def _ensure_table() -> None:
-    """Create the users table if it does not exist yet."""
+    """Create the users table if it does not exist yet (once per server run)."""
+    global _table_ready
+    if _table_ready:
+        return
     _query("""
         CREATE TABLE IF NOT EXISTS users (
             id            SERIAL PRIMARY KEY,
             role          TEXT        NOT NULL
-                              CHECK (role IN ('donor', 'patient')),
+                              CHECK (role IN ('donor', 'patient', 'volunteer')),
             name          TEXT        NOT NULL,
             email         TEXT        NOT NULL UNIQUE,
             phone         TEXT        NOT NULL,
@@ -147,6 +155,12 @@ def _ensure_table() -> None:
     """)
     # City lets blood requests reach donors in the same city (added after launch).
     _query("ALTER TABLE users ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT ''")
+    # Volunteer accounts are added by Blood Warriors (scripts/seed_volunteer.py), never
+    # through /register. Older tables only allowed donor and patient.
+    _query("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check")
+    _query("ALTER TABLE users ADD CONSTRAINT users_role_check "
+           "CHECK (role IN ('donor', 'patient', 'volunteer'))")
+    _table_ready = True
 
 # ---------------------------------------------------------------------------
 # Password helpers (stdlib only — no bcrypt needed)
@@ -386,6 +400,64 @@ def current_user(authorization: str = Header(default="")):
     return {"user": _public_user(_user_from_token(authorization))}
 
 
+class ProfileUpdate(BaseModel):
+    """Fields a signed-in user may change. Email and role stay fixed: the email is the
+    sign-in name and the role decides what the person may see."""
+
+    name: str = Field(..., min_length=2, max_length=100)
+    phone: str = Field(..., min_length=7, max_length=20)
+    blood_group: str = Field(default="", max_length=3)
+    city: str = Field(..., min_length=2, max_length=80)
+    address: str = Field(..., min_length=2, max_length=300)
+    current_password: str = Field(default="", max_length=128)
+    new_password: str = Field(default="", max_length=128)
+
+    @field_validator("name", "phone", "blood_group", "city", "address", mode="before")
+    @classmethod
+    def strip_whitespace(cls, v: str) -> str:
+        return str(v or "").strip()
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, v: str) -> str:
+        if not re.fullmatch(r"[0-9+\-\s()]{7,20}", v):
+            raise ValueError("Please enter a valid phone number.")
+        return v
+
+
+@auth_router.put("/me", summary="Update the signed-in user's profile")
+def update_profile(payload: ProfileUpdate, authorization: str = Header(default="")):
+    """Change name, phone, blood group, city and address; optionally the password
+    (the current password is required for that)."""
+    user = _user_from_token(authorization)
+    group = payload.blood_group.upper()
+    if user["role"] == "volunteer":
+        group = group or user["blood_group"]   # volunteers need not give one
+    if group != "-" and group not in VALID_BLOOD_GROUPS:
+        raise HTTPException(status_code=422, detail="Please choose your blood group.")
+
+    rows = _query("SELECT password_hash, password_salt FROM users WHERE id = $1", [user["id"]])
+    password_hash, password_salt = rows[0]["password_hash"], rows[0]["password_salt"]
+    if payload.new_password:
+        if len(payload.new_password) < 8:
+            raise HTTPException(status_code=422, detail="The new password must be at least 8 characters.")
+        if not _verify_password(payload.current_password, password_hash, password_salt):
+            raise HTTPException(status_code=403, detail="Your current password is not correct.")
+        password_hash, password_salt = _hash_password(payload.new_password)
+
+    rows = _query(
+        """
+        UPDATE users SET name = $2, phone = $3, blood_group = $4, city = $5, address = $6,
+                         password_hash = $7, password_salt = $8
+        WHERE id = $1
+        RETURNING id, role, name, email, phone, blood_group, address, city
+        """,
+        [user["id"], payload.name, payload.phone, group, payload.city, payload.address,
+         password_hash, password_salt],
+    )
+    return {"user": _public_user(rows[0])}
+
+
 @auth_router.post("/logout", summary="Invalidate the current session token")
 def logout(authorization: str = Header(default="")):
     """
@@ -417,3 +489,35 @@ def find_donor_accounts(blood_group: str) -> list[dict]:
         [blood_group],
     )
     return [dict(r) for r in rows]
+
+
+def optional_user(authorization: str) -> dict | None:
+    """The signed-in user's public profile, or None (no token, expired, or DB down)."""
+    if not authorization.startswith("Bearer "):
+        return None
+    try:
+        return _public_user(_user_from_token(authorization))
+    except HTTPException:
+        return None
+
+
+def upsert_volunteer(name: str, email: str, phone: str, password: str, city: str = "") -> dict:
+    """Create a verified volunteer account, or reset an existing account to volunteer with
+    this password. Only for Blood Warriors staff (scripts/seed_volunteer.py)."""
+    _ensure_table()
+    email = email.strip().lower()
+    password_hash, password_salt = _hash_password(password)
+    rows = _query(
+        """
+        INSERT INTO users (role, name, email, phone, blood_group, address,
+                           password_hash, password_salt, city)
+        VALUES ('volunteer', $1, $2, $3, '-', '-', $4, $5, $6)
+        ON CONFLICT (email) DO UPDATE SET
+            role = 'volunteer', name = EXCLUDED.name, phone = EXCLUDED.phone,
+            password_hash = EXCLUDED.password_hash, password_salt = EXCLUDED.password_salt,
+            city = EXCLUDED.city
+        RETURNING id, role, name, email, phone, blood_group, address, city
+        """,
+        [name.strip(), email, phone.strip(), password_hash, password_salt, city.strip()],
+    )
+    return _public_user(rows[0])
