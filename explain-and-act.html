@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Explain & Act – Blood Warriors India</title>
+<meta name="description" content="Blood Warriors India: understand hospital notices in simple English, Hindi or Telugu, request blood for thalassemia patients, and respond to blood requests as a donor.">
+<meta name="theme-color" content="#8b1a1a">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Inter:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap">
 <style>
 /* =========================================================================
@@ -107,6 +110,13 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visib
   outline: 3px solid var(--teal) !important;
   outline-offset: 3px !important;
 }
+/* Headings get focus when a screen opens (for screen readers): no outline jump */
+h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, h3[tabindex="-1"]:focus { outline: none !important; }
+/* Patient's own requests: offers from donors (no donor identity) */
+.my-req { border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-top: 10px; }
+.my-req .bar-track { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 8px 0 4px; }
+.my-req .bar-fill { height: 100%; background: var(--teal); border-radius: 99px; }
+.my-req ul { padding-left: 18px; margin: 6px 0 0; font-size: 14px; }
 
 .app {
   max-width: 760px;
@@ -155,6 +165,36 @@ header small {
   font-size: 13px;
 }
 .header-actions { display: flex; align-items: center; gap: 6px; }
+
+/* One-click language switch, top-right corner of every screen */
+.lang-tab {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--card);
+  flex: none;
+}
+.lang-tab button {
+  padding: 5px 9px;
+  font: 700 12px "Plus Jakarta Sans", sans-serif;
+  color: var(--mar);
+  background: none;
+  min-width: 34px;
+}
+.lang-tab button.on { background: var(--mar); color: #fff; }
+.auth-top { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+/* Phones: keep the title readable next to the header buttons and language tab */
+@media (max-width: 480px) {
+  header { gap: 6px; padding: 8px 10px; }
+  header .logo { width: 36px; height: 36px; }
+  header .ic { width: 36px; height: 36px; }
+  header .t { min-width: 0; }
+  header .lang-tab button { padding: 4px 6px; min-width: 26px; font-size: 11px; }
+}
+
+/* Guests get information only: the blood request system needs an account */
+body.guest .member-only { display: none !important; }
 .ic {
   width: 44px;
   height: 44px;
@@ -475,12 +515,11 @@ textarea {
   background: var(--card);
   border-left: 6px solid var(--mar);
 }
-.sum h3 { margin: 4px 0 2px; }
-.sum p {
-  font: 400 18px/1.7 Inter, "Noto Sans Devanagari", "Noto Sans Telugu", sans-serif;
-  color: var(--ink);
-  margin: 8px 0;
-}
+.sum h3 { margin: 4px 0 6px; font-size: 18px; }
+/* Body text: the same type as the full explanation (.full-txt), so the two match */
+#sumTxt { font-size: var(--base-font); line-height: 1.65; color: var(--ink); }
+#sumTxt p { font: inherit; margin: 0 0 10px; }
+#sumTxt p:last-child { margin-bottom: 0; }
 /* Text backed by a sentence in the original: no underline, the small source chip
    after it is the cue; both open the original text */
 .src-jump {
@@ -651,7 +690,7 @@ textarea {
 
 /* Full write-up under "Explain this" */
 .full-card { margin-top: 20px; }
-.full-txt { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 6px; font-size: 16px; line-height: 1.65; }
+.full-txt { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 6px; font-size: var(--base-font); line-height: 1.65; }
 .full-txt h4 { font-size: 17px; }
 
 /* Section headings on the result screen */
@@ -827,6 +866,42 @@ textarea {
   padding: 4px 12px;
   border-radius: 10px;
 }
+
+/* Donor inbox and NGO alert tracking */
+.nav-badge {
+  position: absolute;
+  top: 2px;
+  right: 50%;
+  margin-right: -22px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--cri);
+  color: #fff;
+  font: 700 11px/18px "Plus Jakarta Sans", sans-serif;
+  font-style: normal;
+}
+.inbox-item {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.inbox-item:first-of-type { border-top: 0; }
+.inbox-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.inbox-actions .cta { width: auto; margin: 0; padding: 8px 16px; font-size: 14px; }
+.alert-donors {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin-top: 6px;
+}
+.alert-donors td { padding: 6px 4px; border-top: 1px solid var(--line); vertical-align: top; }
+.alert-wrap { overflow-x: auto; }
 
 /* Tabs & Guide */
 .tabs {
@@ -1077,7 +1152,6 @@ textarea.inp { min-height: 110px; }
   main { padding: 0 24px; }
   .split { grid-template-columns: 1fr 1fr; }
   .hero h1 { font-size: 32px; }
-  .sum p { font-size: 20px; }
   .donor-stat-grid { grid-template-columns: repeat(4, 1fr); }
 }
 </style>
@@ -1099,82 +1173,86 @@ textarea.inp { min-height: 110px; }
     <button class="ic a11y" id="btnA11y" aria-label="Accessibility settings" title="Accessibility options">⚙️</button>
     <!-- Volunteer helpline link -->
     <a class="ic" id="btnVolHeader" href="#" data-helpline aria-label="Call Blood Warriors volunteer helpline" title="Talk to Volunteer">🎧</a>
-    <!-- Account: log in / create account (POST /api/auth/login, /register) -->
-    <button class="ic" id="btnAccount" aria-label="Your account" title="Account">👤</button>
-    <!-- Switch Role / Profile icon -->
-    <button class="ic d" id="btnRoleSwitch" aria-label="Switch role: patient, donor or volunteer" title="Switch Role">👥</button>
+    <!-- Account: sign in, or sign out of the account that sets the role -->
+    <button class="ic d" id="btnRoleSwitch" aria-label="Account" title="Account">👤</button>
+    <div class="lang-tab" role="group" aria-label="Language / भाषा / భాష"><button type="button" data-lang="0" lang="en">EN</button><button type="button" data-lang="1" lang="hi">हि</button><button type="button" data-lang="2" lang="te">తె</button></div>
   </div>
 </header>
 
 <main>
 
 <!-- =======================================================================
-     SCREEN 1: WELCOME & LANGUAGE SELECTION (Step 1 of 5)
+     FIRST PAGE: SIGN IN / CREATE ACCOUNT (POST /api/auth/login, /api/auth/register)
+     The account decides the role: patient, donor, or volunteer (volunteer accounts are
+     created by Blood Warriors, never here). Guests get information only.
      ======================================================================= -->
-<section id="s1" class="on">
+<section id="s-auth" class="on">
+  <div class="auth-top"><div class="lang-tab" role="group" aria-label="Language / भाषा / భాష"><button type="button" data-lang="0" lang="en">EN</button><button type="button" data-lang="1" lang="hi">हि</button><button type="button" data-lang="2" lang="te">తె</button></div></div>
   <div class="banner">
     <div>
-      <b class="h" style="font-size:12px;letter-spacing:.05em" id="brandTag">BLOOD WARRIORS INDIA</b><br>
-      <span id="brandSub">Thalassemia Care &amp; Support Companion</span>
-    </div>
-    <span class="pill r" id="step1Pill">Step 1 of 5</span>
-  </div>
-
-  <div class="card hero">
-    <div class="i" aria-hidden="true">文</div>
-    <h1 id="welcomeTitle">Welcome to Explain &amp; Act</h1>
-    <p id="welcomeDesc">Understand your hospital notices in simple terms, verify official sources, and take timely care steps.</p>
-    <span class="pill g" id="selLbl">✓ Selected: English</span>
-  </div>
-
-  <div style="display:flex;justify-content:space-between;align-items:center;margin:20px 0 10px">
-    <b class="h" id="chooseLangTitle" style="font-size:18px">Choose your language</b>
-    <small id="langCount">3 available</small>
-  </div>
-  <div id="langs"></div>
-
-  <button class="cta" id="btnContinueFromLang" data-go="1b">Continue to Select Role →</button>
-  <div class="note" id="langNote">🛡 Private, anonymous &amp; secure • Available in English, हिन्दी, and తెలుగు</div>
-</section>
-
-<!-- =======================================================================
-     SCREEN 1b: ROLE PICKER (Patient / Caregiver vs Blood Donor)
-     ======================================================================= -->
-<section id="s1b">
-  <div class="bar">
-    <button class="back" data-go="1">← <span id="backToLang">Back to Language</span></button>
-    <span class="pill" id="roleStepPill">Choose Your Companion Mode</span>
-  </div>
-
-  <h2 style="font-size:26px;color:var(--mar);margin:10px 0 6px" id="roleTitle">Who are you using this for?</h2>
-  <p style="color:var(--mut);margin-bottom:18px" id="roleSubtitle">Select your role so we can personalize tools, guides, and volunteer handoffs.</p>
-
-  <div class="role-card sel" id="roleCardPatient" data-role="patient" tabindex="0" role="button" aria-pressed="true">
-    <span class="r">✓</span>
-    <div>
-      <b id="rolePatTitle">I'm a Patient or Caregiver</b>
-      <small id="rolePatDesc">Understand hospital transfusion circulars, lab tests, ferritin schedules, and day-care instructions in simple words.</small>
+      <b class="h" style="font-size:12px;letter-spacing:.05em">BLOOD WARRIORS INDIA</b><br>
+      <span id="authBrandSub"></span>
     </div>
   </div>
 
-  <div class="role-card" id="roleCardDonor" data-role="donor" tabindex="0" role="button" aria-pressed="false">
-    <span class="r"></span>
-    <div>
-      <b id="roleDonTitle">I'm a Blood Donor</b>
-      <small id="roleDonDesc">Check donation eligibility, calculate your next eligible donation date, view urgent transfusion requests, and prepare safely.</small>
+  <div class="card">
+    <h1 id="authTitle" style="font-size:24px;color:var(--mar);margin:0 0 4px"></h1>
+    <p id="authIntro" style="color:var(--mut);margin:0"></p>
+    <div class="tabs" role="tablist">
+      <button class="tab active" type="button" data-authtab="login" id="authTabLogin" role="tab"></button>
+      <button class="tab" type="button" data-authtab="register" id="authTabRegister" role="tab"></button>
     </div>
+
+    <form id="authForm" novalidate>
+      <div id="authRegisterFields" class="hide">
+        <b class="lbl" style="display:block;margin-top:0" id="lblAuthRole"></b>
+        <div class="role-card sel acct-type" data-acctrole="patient" tabindex="0" role="button" aria-pressed="true">
+          <span class="r">✓</span>
+          <div><b id="acctPatTitle"></b><small id="acctPatDesc"></small></div>
+        </div>
+        <div class="role-card acct-type" data-acctrole="donor" tabindex="0" role="button" aria-pressed="false">
+          <span class="r"></span>
+          <div><b id="acctDonTitle"></b><small id="acctDonDesc"></small></div>
+        </div>
+        <label class="lbl" for="authName" id="lblAuthName"></label>
+        <input class="inp" id="authName" autocomplete="name" maxlength="100">
+        <label class="lbl" for="authPhone" id="lblAuthPhone"></label>
+        <input class="inp" id="authPhone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20">
+        <div class="field-grid">
+          <div>
+            <label class="lbl" for="authGroup" id="lblAuthGroup"></label>
+            <select class="inp" id="authGroup">
+              <option value="" id="authGroupPick"></option>
+              <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+              <option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
+            </select>
+          </div>
+          <div>
+            <label class="lbl" for="authCity" id="lblAuthCity"></label>
+            <input class="inp" id="authCity" autocomplete="address-level2" maxlength="80">
+          </div>
+        </div>
+        <label class="lbl" for="authAddress" id="lblAuthAddress"></label>
+        <input class="inp" id="authAddress" autocomplete="street-address" maxlength="300">
+      </div>
+      <label class="lbl" for="authEmail" id="lblAuthEmail"></label>
+      <input class="inp" id="authEmail" type="email" autocomplete="email" maxlength="254">
+      <label class="lbl" for="authPassword" id="lblAuthPassword"></label>
+      <input class="inp" id="authPassword" type="password" autocomplete="current-password" maxlength="128">
+      <p class="rec-meta" id="authError" role="alert" style="color:var(--cri)"></p>
+      <button class="cta" id="authSubmit" type="submit"></button>
+    </form>
+    <p class="rec-meta" id="authVolunteerNote"></p>
   </div>
 
-  <div class="role-card" id="roleCardCoord" data-role="coordinator" tabindex="0" role="button" aria-pressed="false">
-    <span class="r"></span>
-    <div>
-      <b id="roleCoordTitle">I'm a Blood Warriors Volunteer</b>
-      <small id="roleCoordDesc">Turn WhatsApp messages and prescription slips into structured blood requests, follow-up questions and donor broadcast cards.</small>
+  <div class="card" style="background:var(--blue)">
+    <b class="h" style="font-size:16px;color:var(--mar)" id="guestTitle"></b>
+    <p style="color:var(--mut);font-size:14px;margin:6px 0 12px" id="guestDesc"></p>
+    <div class="inbox-actions">
+      <button class="cta t" type="button" data-guest="patient" id="btnGuestPatient"></button>
+      <button class="cta t" type="button" data-guest="donor" id="btnGuestDonor"></button>
     </div>
   </div>
-
-  <button class="cta" id="btnConfirmRole">Proceed with Selected Role →</button>
-  <div class="note g" id="roleSafetyNote">🔒 No personal identity or patient health records are ever shared on the donor side.</div>
 </section>
 
 <!-- =======================================================================
@@ -1182,13 +1260,19 @@ textarea.inp { min-height: 110px; }
      ======================================================================= -->
 <section id="s2">
   <div class="bar">
-    <button class="back" data-go="1b">← <span id="backToRole">Back to Role Selection</span></button>
+    <button class="back hide" data-go="1b">← <span id="backToRole">Back to Role Selection</span></button>
     <span class="pill" id="s2StepPill">Step 2 of 5: Enter Information</span>
   </div>
 
   <span class="pill g" id="s2Badge">Caregiver &amp; Patient Companion</span>
   <h2 style="font-size:26px;color:var(--mar);margin:10px 0 6px" id="s2Title">Enter Information to Explain</h2>
   <p style="color:var(--mut)" id="s2Desc">Paste your hospital notice, lab message, upload a printed document, or write your question below.</p>
+
+  <!-- Signed-in patients: shortcut to their blood requests and donor offers -->
+  <button type="button" class="card hide" id="myReqHome" style="display:flex;width:100%;text-align:left;gap:12px;align-items:center;cursor:pointer;font:inherit;color:inherit">
+    <span style="font-size:28px" aria-hidden="true">🩸</span>
+    <span style="min-width:0"><b id="myReqHomeTitle" style="display:block;color:var(--mar)"></b><small id="myReqHomeSub" style="color:var(--mut)"></small></span>
+  </button>
 
   <div class="banner" style="background:var(--blue);color:var(--mar)">
     <b><span id="lblLang">Language:</span> <span id="lgNow" style="color:var(--mar)">English</span></b>
@@ -1349,7 +1433,7 @@ textarea.inp { min-height: 110px; }
     <h3 id="sumTitle">Plain language summary</h3>
 
     <!-- Filled from the backend by renderResult() -->
-    <div id="sumTxt"></div>
+    <div id="sumTxt" aria-live="polite"></div>
 
     <div class="warn hide" id="warnTxt"></div>
   </div>
@@ -1388,7 +1472,7 @@ textarea.inp { min-height: 110px; }
   <!-- Follow-up questions (POST /api/chat) -->
   <div class="card" id="chatCard">
     <b class="h" style="font-size:18px" id="chatHeading">Ask a follow-up question</b>
-    <div id="chatLog" style="margin-top:8px"></div>
+    <div id="chatLog" style="margin-top:8px" aria-live="polite"></div>
     <textarea id="chatInput" style="min-height:70px;border:2px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px" aria-label="Follow-up question"></textarea>
     <button class="cta" id="chatSend" style="margin-top:10px">Ask →</button>
   </div>
@@ -1538,7 +1622,7 @@ textarea.inp { min-height: 110px; }
       <b class="h" style="font-size:12px;letter-spacing:.05em" id="donBrandTag">BLOOD WARRIORS • DONOR NETWORK</b><br>
       <span id="donBrandSub">Voluntary lifeline for thalassemia</span>
     </div>
-    <button class="pill" id="btnSwitchToPatientTop">Switch to Patient Mode</button>
+    <button class="pill hide" id="btnSwitchToPatientTop">Switch to Patient Mode</button>
   </div>
 
   <div class="card hero" style="background:linear-gradient(180deg,var(--blue) 0%,var(--card) 100%)">
@@ -1547,6 +1631,9 @@ textarea.inp { min-height: 110px; }
     <p id="donHomeDesc">Children and adults with Thalassemia Major need blood transfusions every 2 to 4 weeks, for life.</p>
     <button class="cta" data-go="d-elig" id="btnStartEligCheck">Check If You Can Donate Blood →</button>
   </div>
+
+  <!-- Blood requests sent to this donor (same city + blood group), GET /api/donor/notifications -->
+  <div class="card" id="donInbox" aria-live="polite"></div>
 
   <!-- Impact stats -->
   <div class="donor-stat-grid">
@@ -1583,7 +1670,7 @@ textarea.inp { min-height: 110px; }
       <span class="pill" id="cardCalcPill">Calculate Date →</span>
     </div>
 
-    <div class="card" style="margin:0" tabindex="0" role="button" data-go="d-req">
+    <div class="card member-only" style="margin:0" tabindex="0" role="button" data-go="d-req">
       <b style="font-size:18px;color:var(--teal)" id="cardReqTitle">🚨 Blood Requests</b>
       <p style="color:var(--mut);font-size:13px;margin:6px 0 12px" id="cardReqDesc">Open requests by blood group and state, without patient names or phone numbers.</p>
       <span class="pill cri" id="cardReqPill">View Requests →</span>
@@ -1651,7 +1738,7 @@ textarea.inp { min-height: 110px; }
 
   <div class="split" style="margin-top:16px">
     <button class="cta" data-go="d-calc" id="btnGoToCalc">Check Next Eligible Date →</button>
-    <button class="cta s" data-go="d-req" id="btnGoToReqs">Find Blood Requests →</button>
+    <button class="cta s member-only" data-go="d-req" id="btnGoToReqs">Find Blood Requests →</button>
   </div>
 </section>
 
@@ -1695,7 +1782,7 @@ textarea.inp { min-height: 110px; }
     </div>
   </div>
 
-  <button class="cta" data-go="d-req" id="btnViewMatchingReqs">View Blood Requests →</button>
+  <button class="cta member-only" data-go="d-req" id="btnViewMatchingReqs">View Blood Requests →</button>
 </section>
 
 <!-- =======================================================================
@@ -1825,7 +1912,7 @@ textarea.inp { min-height: 110px; }
       <span id="cFileName" style="font-size:14px;align-self:center;overflow-wrap:anywhere"></span>
       <button class="chip hide" id="btnCRemoveFile" style="color:var(--cri)">✕ <span id="btnCRemoveFileText">Remove file</span></button>
     </div>
-    <small style="color:var(--mut)" id="cFileHint">A file is used instead of the pasted message. Handwriting and Hindi/Telugu text are supported.</small>
+    <small style="color:var(--mut)" id="cFileHint">A file is used instead of the pasted message. Handwriting, English, Hindi and Telugu are supported.</small>
 
     <label class="lbl" for="cCardLang" id="cCardLangLabel">Action card language</label>
     <select class="inp" id="cCardLang">
@@ -1833,16 +1920,22 @@ textarea.inp { min-height: 110px; }
       <option value="hi">हिन्दी (Hindi)</option>
       <option value="te">తెలుగు (Telugu)</option>
     </select>
-
-    <label class="hide" id="cUseAccountRow" style="gap:10px;align-items:flex-start;margin:14px 0 0;font-size:14px">
-      <input type="checkbox" id="cUseAccount" checked style="width:20px;height:20px;flex:none;margin-top:2px">
-      <span id="cUseAccountText"></span>
-    </label>
   </div>
 
   <button class="cta" id="cAnalyze">🚀 Analyze &amp; Generate Action Card</button>
 
   <div id="cResult"></div>
+
+  <!-- Patients: their own requests and how many donors offered (GET /api/my-requests).
+       Never a donor's name or phone: Blood Warriors connects the two sides. -->
+  <div class="card hide" id="myReqBox">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <h3 id="myReqTitle" style="margin:0;color:var(--mar)" tabindex="-1"></h3>
+      <button class="chip" type="button" id="myReqRefresh"></button>
+    </div>
+    <p class="rec-meta" id="myReqIntro"></p>
+    <div id="myReqList" aria-live="polite"></div>
+  </div>
 
   <div class="note warn" id="cPrivacyNote">🔒 These screens show patient names and phone numbers. Share them only with verified Blood Warriors volunteers.</div>
 </section>
@@ -1863,7 +1956,7 @@ textarea.inp { min-height: 110px; }
       <div>
         <label class="lbl" for="cBg" style="margin-top:0" id="cBgLabel">Blood group</label>
         <select class="inp" id="cBg">
-          <option value="">All</option>
+          <option value="" data-dball>All</option>
           <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
           <option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
         </select>
@@ -1871,13 +1964,22 @@ textarea.inp { min-height: 110px; }
       <div>
         <label class="lbl" for="cUrg" style="margin-top:0" id="cUrgLabel">Urgency</label>
         <select class="inp" id="cUrg">
-          <option value="">All</option>
-          <option>Critical</option><option>High</option><option>Normal</option>
+          <option value="" data-dball>All</option>
+          <option value="Critical">Critical</option><option value="High">High</option><option value="Normal">Normal</option>
         </select>
       </div>
       <div>
         <label class="lbl" for="cCity" style="margin-top:0" id="cCityLabel">City / district</label>
         <input class="inp" id="cCity" type="search" placeholder="Search city…">
+      </div>
+      <div>
+        <label class="lbl" for="cStatus" style="margin-top:0" id="cStatusLabel">Status</label>
+        <select class="inp" id="cStatus">
+          <option value="" data-dball>All</option>
+          <option value="New">New</option><option value="Donors notified">Donors notified</option>
+          <option value="No donors found">No donors found</option><option value="Donor accepted">Donor accepted</option>
+          <option value="Fulfilled">Fulfilled</option><option value="Closed">Closed</option>
+        </select>
       </div>
     </div>
     <small style="color:var(--mut);display:block;margin-top:10px" id="cCount"></small>
@@ -1900,15 +2002,15 @@ textarea.inp { min-height: 110px; }
       <button data-go="3" id="navExplain"><span>📋</span><b id="navExplainText">Explain</b></button>
       <button data-go="4" id="navSources"><span>✔</span><b id="navSourcesText">Sources</b></button>
       <button data-go="5" id="navCare"><span>🤝</span><b id="navCareText">Care</b></button>
-      <button data-go="c-triage" id="navReq"><span>🩸</span><b id="navReqText">Request</b></button>
+      <button class="member-only" data-go="c-triage" id="navReq"><span>🩸</span><b id="navReqText">Request</b></button>
     </div>
     <!-- Donor Row (5 tabs) -->
     <div class="row hide" id="donorNavRow">
-      <button data-go="d-home" id="navDonHome"><span>🩸</span><b id="navDonHomeText">Home</b></button>
+      <button data-go="d-home" id="navDonHome" style="position:relative"><span>🩸</span><b id="navDonHomeText">Home</b><i class="nav-badge hide" id="navDonBadge" aria-label="New blood requests for you"></i></button>
       <button data-go="2" id="navDonAsk"><span>💬</span><b id="navDonAskText">Ask</b></button>
       <button data-go="d-elig" id="navDonElig"><span>📋</span><b id="navDonEligText">Eligibility</b></button>
       <button data-go="d-calc" id="navDonCalc"><span>📅</span><b id="navDonCalcText">Next Date</b></button>
-      <button data-go="d-req" id="navDonReq"><span>🚨</span><b id="navDonReqText">Requests</b></button>
+      <button class="member-only" data-go="d-req" id="navDonReq"><span>🚨</span><b id="navDonReqText">Requests</b></button>
       <button data-go="d-guide" id="navDonGuide"><span>📖</span><b id="navDonGuideText">Guide</b></button>
     </div>
     <!-- Coordinator Row (2 tabs) -->
@@ -1934,16 +2036,20 @@ textarea.inp { min-height: 110px; }
     <p class="rec-meta" id="acceptSummary" style="font-weight:600;color:var(--ink)"></p>
     <p class="rec-meta" id="acceptIntro"></p>
     <form id="acceptForm" novalidate>
-      <label class="lbl" for="accName" id="lblAccName"></label>
-      <input class="inp" id="accName" autocomplete="name" maxlength="80">
-      <label class="lbl" for="accPhone" id="lblAccPhone"></label>
-      <input class="inp" id="accPhone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20">
-      <label class="lbl" for="accGroup" id="lblAccGroup"></label>
-      <select class="inp" id="accGroup">
-        <option value="" id="accGroupPick"></option>
-        <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
-        <option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
-      </select>
+      <!-- Name and phone come from the signed-in account (the server never trusts the form) -->
+      <div class="note" id="accAccount" style="margin:10px 0 0">
+        <b id="accWho" style="display:block;overflow-wrap:anywhere"></b>
+        <span id="accContactNote" style="font-size:14px"></span>
+        <button class="chip" type="button" id="accEditProfile" style="margin-top:8px"></button>
+      </div>
+      <div id="accGroupBox">
+        <label class="lbl" for="accGroup" id="lblAccGroup"></label>
+        <select class="inp" id="accGroup">
+          <option value="" id="accGroupPick"></option>
+          <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+          <option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
+        </select>
+      </div>
       <p class="rec-meta" id="accCompat" aria-live="polite"></p>
       <label class="lbl" for="accNote" id="lblAccNote"></label>
       <input class="inp" id="accNote" maxlength="300">
@@ -1956,57 +2062,6 @@ textarea.inp { min-height: 110px; }
   </div>
 </div>
 
-<!-- =======================================================================
-     ACCOUNT: LOG IN, CREATE ACCOUNT, OR SEE WHO IS SIGNED IN (backend/auth.py)
-     ======================================================================= -->
-<div class="modal-overlay hide" id="accountModal" role="dialog" aria-modal="true" aria-labelledby="acctTitle">
-  <div class="modal-card">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-      <b class="h" id="acctTitle" style="font-size:18px;color:var(--mar)"></b>
-      <button class="chip" id="btnCloseAccount" style="padding:4px 10px;font-size:18px" aria-label="Close">✕</button>
-    </div>
-
-    <div id="acctSignedOut">
-      <div class="action-toolbar" style="margin:12px 0 4px">
-        <button class="filter-chip" id="acctModeLogin" type="button"></button>
-        <button class="filter-chip" id="acctModeRegister" type="button"></button>
-      </div>
-      <form id="acctForm" novalidate>
-        <div id="acctRegisterFields">
-          <label class="lbl" for="acctRole" id="lblAcctRole"></label>
-          <select class="inp" id="acctRole">
-            <option value="patient" id="acctRolePatient"></option>
-            <option value="donor" id="acctRoleDonor"></option>
-          </select>
-          <label class="lbl" for="acctName" id="lblAcctName"></label>
-          <input class="inp" id="acctName" autocomplete="name" maxlength="100">
-          <label class="lbl" for="acctPhone" id="lblAcctPhone"></label>
-          <input class="inp" id="acctPhone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20">
-          <label class="lbl" for="acctGroup" id="lblAcctGroup"></label>
-          <select class="inp" id="acctGroup">
-            <option value="" id="acctGroupPick"></option>
-            <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
-            <option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
-          </select>
-          <label class="lbl" for="acctAddress" id="lblAcctAddress"></label>
-          <input class="inp" id="acctAddress" autocomplete="street-address" maxlength="300">
-        </div>
-        <label class="lbl" for="acctEmail" id="lblAcctEmail"></label>
-        <input class="inp" id="acctEmail" type="email" autocomplete="email" maxlength="254">
-        <label class="lbl" for="acctPassword" id="lblAcctPassword"></label>
-        <input class="inp" id="acctPassword" type="password" maxlength="128">
-        <button class="cta" id="acctSubmit" type="submit" style="margin-top:16px"></button>
-      </form>
-    </div>
-
-    <div id="acctSignedIn" class="hide">
-      <p style="font-weight:700;margin:12px 0 4px" id="acctWho"></p>
-      <div class="field-grid" id="acctDetails"></div>
-      <div class="note g" style="margin-top:12px" id="acctUses"></div>
-      <button class="cta t" id="acctLogout" type="button" style="margin-top:12px"></button>
-    </div>
-  </div>
-</div>
 
 <!-- =======================================================================
      VOICE ASSISTANT (tap to talk, POST /api/voice-agent)
@@ -2039,6 +2094,59 @@ textarea.inp { min-height: 110px; }
 <!-- =======================================================================
      ACCESSIBILITY MODAL
      ======================================================================= -->
+<!-- =======================================================================
+     MY PROFILE (GET/PUT /api/auth/me): change details or password, sign out.
+     Email and account type stay fixed.
+     ======================================================================= -->
+<div class="modal-overlay hide" id="profileModal" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <b class="h" id="profileTitle" style="font-size:20px;color:var(--mar)"></b>
+      <button class="chip" id="btnCloseProfile" style="padding:4px 10px;font-size:18px" aria-label="Close">✕</button>
+    </div>
+    <div style="display:flex;gap:12px;align-items:center;margin:12px 0">
+      <div class="logo" aria-hidden="true" style="flex:none">👤</div>
+      <div style="min-width:0">
+        <b id="profEmail" style="display:block;overflow-wrap:anywhere"></b>
+        <span class="pill g" id="profRole"></span>
+      </div>
+    </div>
+    <form id="profileForm" novalidate>
+      <label class="lbl" for="profName" id="lblProfName"></label>
+      <input class="inp" id="profName" autocomplete="name" maxlength="100">
+      <label class="lbl" for="profPhone" id="lblProfPhone"></label>
+      <input class="inp" id="profPhone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20">
+      <div class="field-grid">
+        <div id="profGroupBox">
+          <label class="lbl" for="profGroup" id="lblProfGroup"></label>
+          <select class="inp" id="profGroup">
+            <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+            <option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
+          </select>
+        </div>
+        <div>
+          <label class="lbl" for="profCity" id="lblProfCity"></label>
+          <input class="inp" id="profCity" autocomplete="address-level2" maxlength="80">
+        </div>
+      </div>
+      <label class="lbl" for="profAddress" id="lblProfAddress"></label>
+      <input class="inp" id="profAddress" autocomplete="street-address" maxlength="300">
+
+      <details id="profPwBox" style="margin-top:14px">
+        <summary style="cursor:pointer;font-weight:700;color:var(--mar)" id="profPwToggle"></summary>
+        <label class="lbl" for="profCurPw" id="lblProfCurPw"></label>
+        <input class="inp" id="profCurPw" type="password" autocomplete="current-password" maxlength="128">
+        <label class="lbl" for="profNewPw" id="lblProfNewPw"></label>
+        <input class="inp" id="profNewPw" type="password" autocomplete="new-password" maxlength="128">
+      </details>
+
+      <p class="rec-meta" id="profError" role="alert" style="color:var(--cri)"></p>
+      <button class="cta" id="profSave" type="submit"></button>
+    </form>
+    <button class="cta t" id="profSignOut" type="button" style="margin-top:8px"></button>
+  </div>
+</div>
+
 <div class="modal-overlay hide" id="a11yModal" role="dialog" aria-modal="true" aria-labelledby="a11yModalTitle">
   <div class="modal-card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
@@ -2071,15 +2179,6 @@ textarea.inp { min-height: 110px; }
         <small style="color:var(--mut)" id="lblA11yThemeDesc">Switch between light and dark</small>
       </div>
       <button class="chip" id="toggleTheme" style="margin-left:auto">🌙 Dark</button>
-    </div>
-
-    <!-- Role Switch -->
-    <div class="pt" style="border:0">
-      <div>
-        <b id="lblA11yRole">Current Role</b>
-        <small style="color:var(--mut)" id="lblA11yRoleDesc">Switch between patient, donor and volunteer</small>
-      </div>
-      <button class="chip" id="btnQuickSwitchRole" style="margin-left:auto;background:var(--pink);color:var(--mar)">Switch Role</button>
     </div>
 
     <button class="cta" id="btnDoneA11y" style="margin-top:16px">Done</button>
@@ -2975,6 +3074,9 @@ var donorAnswers = {}; // eligibility questionnaire answers
    BACKEND CONNECTION (FastAPI in backend/main.py)
    Open the page at http://127.0.0.1:8000/app so it shares the API's origin.
    ========================================================================= */
+// Each screen scrolls itself to the top; don't let a reload restore an old position
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+
 var API_BASE = window.EA_API_BASE || (location.protocol === "file:" ? "http://127.0.0.1:8000" : "");
 
 // Volunteer access code (only needed when the server sets VOLUNTEER_TOKEN). Kept for
@@ -2982,31 +3084,86 @@ var API_BASE = window.EA_API_BASE || (location.protocol === "file:" ? "http://12
 function volunteerToken() {
   try { return sessionStorage.getItem("ea_vol_token") || ""; } catch (e) { return ""; }
 }
+// Volunteer screens need a volunteer account: send the person to the sign-in page.
 function askVolunteerCode() {
-  var code = window.prompt(UI().volCode);
-  if (!code) return false;
-  try { sessionStorage.setItem("ea_vol_token", code.trim()); } catch (e) {}
-  return true;
+  toast(IUI().volunteerOnly);
+  openAuth("login");
+  return false;
 }
+
+// Calls that wait for Gemini (or OCR) can take a few minutes; everything else should
+// answer quickly, so a stuck network does not leave a spinner forever.
+var SLOW_API = /^\/api\/(explain|explain-structured|chat|platform-ask|voice-agent|extract-text|blood-requests\/process-text|blood-requests\/process-file)(\?|$)/;
+var API_TIMEOUT_MS = 30000, SLOW_API_TIMEOUT_MS = 180000;
+// Wrong passwords and taken emails are normal answers here, not an expired sign-in
+var AUTH_FORM_API = /^\/api\/auth\/(login|register|logout)$/;
 
 function api(path, options) {
   options = options || {};
   var token = volunteerToken();
   if (token) options.headers = Object.assign({}, options.headers || {}, { "X-Volunteer-Token": token });
+  // Account session: sent with every API call
+  var session = authSession();
+  if (session && /^\/api\//.test(path)) {
+    options.headers = Object.assign({}, options.headers || {}, { "Authorization": "Bearer " + session.token });
+  }
+  var controller = window.AbortController ? new AbortController() : null;
+  var timedOut = false;
+  var timer = controller ? setTimeout(function() { timedOut = true; controller.abort(); },
+    SLOW_API.test(path) ? SLOW_API_TIMEOUT_MS : API_TIMEOUT_MS) : null;
+  if (controller) options.signal = controller.signal;
+  var x = XUI();
+
   return fetch(API_BASE + path, options).then(function(res) {
+    clearTimeout(timer);
     return res.json().catch(function() { return {}; }).then(function(data) {
       if (!res.ok) {
-        var detail = Array.isArray(data.detail) && data.detail[0] && data.detail[0].msg
-          ? data.detail[0].msg.replace(/^Value error, /, "") : data.detail;
-        var err = new Error(typeof detail === "string" ? detail : "Something went wrong. Please try again.");
+        // FastAPI form errors come as a list: show their messages
+        var detail = Array.isArray(data.detail)
+          ? data.detail.map(function(d) { return String(d.msg || "").replace(/^Value error, /, ""); }).join(" ")
+          : data.detail;
+        var message;
+        if (res.status === 429) message = x.errBusy;
+        else if (res.status === 500) message = x.errServer;
+        else if (res.status === 502 || res.status === 503 || res.status === 504) message = x.errUnavailable;
+        else message = typeof detail === "string" && detail ? serverText(detail) : x.errGeneric;
+        var err = new Error(message);
         err.status = res.status;
+        err.detail = typeof detail === "string" ? detail : "";
+        // A signed-in call refused with 401: either the sign-in expired, or this account
+        // may not use that screen (a donor on a volunteer screen). Ask the server which.
+        if (res.status === 401 && session && !AUTH_FORM_API.test(path) && authSession()) {
+          if (path === "/api/auth/me") sessionExpired();
+          else checkSignIn(session.token);
+        }
         throw err;
       }
       return data;
     });
   }, function() {
-    throw new Error(UI().offline);
+    clearTimeout(timer);
+    var err = new Error(timedOut ? x.errTimeout : x.errOffline);
+    err.status = 0;
+    throw err;
   });
+}
+
+// The server no longer knows this sign-in: forget it and go back to the sign-in page
+function sessionExpired() {
+  if (!authSession()) return;
+  clearSignedInState();
+  toast(XUI().sessionExpired);
+  openAuth("login");
+}
+
+var checkingSignIn = null;
+function checkSignIn(token) {
+  if (checkingSignIn === token) return;
+  checkingSignIn = token;
+  fetch(API_BASE + "/api/auth/me", { headers: { "Authorization": "Bearer " + token } }).then(function(res) {
+    var s = authSession();
+    if (res.status === 401 && s && s.token === token) sessionExpired();
+  }, function() {}).then(function() { checkingSignIn = null; });
 }
 
 function postJSON(path, body) {
@@ -3015,127 +3172,6 @@ function postJSON(path, body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body)
   });
-}
-
-/* =========================================================================
-   ACCOUNT (backend/auth.py). The server keeps tokens in memory, so a server
-   restart signs everyone out; /api/auth/me then answers 401 and we forget it.
-   ========================================================================= */
-var account = null;      // { name, phone, blood_group, role, email, address }
-var acctMode = "login";  // or "register"
-
-function authToken() { return storageGet("ea_auth_token", ""); }
-function authHeaders() {
-  var token = authToken();
-  return token ? { Authorization: "Bearer " + token } : {};
-}
-function setAccount(token, user) {
-  account = user || null;
-  try {
-    if (token) localStorage.setItem("ea_auth_token", token);
-    else localStorage.removeItem("ea_auth_token");
-  } catch (e) {}
-  renderAccount();
-}
-function loadAccount() {
-  if (!authToken()) { renderAccount(); return; }
-  api("/api/auth/me", { headers: authHeaders() }).then(function(data) {
-    account = data.user;
-    renderAccount();
-  }).catch(function(err) {
-    if (err.status === 401 || err.status === 404) setAccount("", null);
-  });
-}
-
-function renderAccount() {
-  var t = UI(), signedIn = !!account, reg = acctMode === "register";
-  $("#btnAccount").setAttribute("aria-label", t.acctTitle);
-  $("#btnAccount").title = signedIn ? t.acctWho.replace("{name}", account.name) : t.acctTitle;
-  $("#cUseAccountRow").classList.toggle("hide", !signedIn);
-  $("#cUseAccountRow").style.display = signedIn ? "flex" : "";
-  $("#cUseAccountText").textContent = t.acctUseMine;
-
-  $("#acctTitle").textContent = t.acctTitle;
-  $("#acctSignedOut").classList.toggle("hide", signedIn);
-  $("#acctSignedIn").classList.toggle("hide", !signedIn);
-  if (signedIn) {
-    $("#acctWho").textContent = t.acctWho.replace("{name}", account.name);
-    $("#acctDetails").innerHTML =
-      fieldBox(t.acctRole, account.role === "donor" ? t.acctDonor : t.acctPatient) +
-      fieldBox(t.acctGroup, account.blood_group, "var(--cri)") +
-      fieldBox(t.accPhone, account.phone, "var(--teal)") +
-      fieldBox(t.acctEmail, account.email) +
-      fieldBox(t.acctAddress, account.address);
-    $("#acctUses").textContent = t.acctUses;
-    $("#acctLogout").textContent = t.acctLogout;
-    return;
-  }
-  $("#acctModeLogin").textContent = t.acctLogin;
-  $("#acctModeRegister").textContent = t.acctRegister;
-  $("#acctModeLogin").classList.toggle("active", !reg);
-  $("#acctModeRegister").classList.toggle("active", reg);
-  $("#acctModeLogin").setAttribute("aria-pressed", String(!reg));
-  $("#acctModeRegister").setAttribute("aria-pressed", String(reg));
-  $("#acctRegisterFields").classList.toggle("hide", !reg);
-  $("#lblAcctRole").textContent = t.acctRole;
-  $("#acctRolePatient").textContent = t.acctPatient;
-  $("#acctRoleDonor").textContent = t.acctDonor;
-  $("#lblAcctName").textContent = t.acctName;
-  $("#lblAcctPhone").textContent = t.acctPhone;
-  $("#lblAcctGroup").textContent = t.acctGroup;
-  $("#acctGroupPick").textContent = t.acctGroupPick;
-  $("#lblAcctAddress").textContent = t.acctAddress;
-  $("#lblAcctEmail").textContent = t.acctEmail;
-  $("#lblAcctPassword").textContent = reg ? t.acctPasswordNew : t.acctPassword;
-  $("#acctPassword").setAttribute("autocomplete", reg ? "new-password" : "current-password");
-  $("#acctSubmit").textContent = reg ? t.acctRegister : t.acctLogin;
-}
-
-function openAccount() {
-  renderAccount();
-  $("#accountModal").classList.remove("hide");
-}
-function closeAccount() {
-  $("#accountModal").classList.add("hide");
-}
-function setAcctMode(mode) {
-  acctMode = mode;
-  renderAccount();
-}
-
-function submitAccount(e) {
-  e.preventDefault();
-  var t = UI(), btn = $("#acctSubmit"), reg = acctMode === "register";
-  if (btn.disabled) return;
-  var body = { email: $("#acctEmail").value.trim(), password: $("#acctPassword").value };
-  if (reg) {
-    body.role = $("#acctRole").value;
-    body.name = $("#acctName").value.trim();
-    body.phone = $("#acctPhone").value.trim();
-    body.blood_group = $("#acctGroup").value;
-    body.address = $("#acctAddress").value.trim();
-  }
-  for (var k in body) if (!body[k]) { toast(t.acctNeedAll); return; }
-  btn.disabled = true;
-  btn.textContent = t.acctWait;
-  postJSON(reg ? "/api/auth/register" : "/api/auth/login", body).then(function(data) {
-    $("#acctPassword").value = "";
-    setAccount(data.token, data.user);
-    closeAccount();
-    toast(t.acctWelcome.replace("{name}", data.user.name));
-  }).catch(function(err) {
-    toast(err.status === 404 ? t.acctOff : err.message);
-  }).then(function() {
-    btn.disabled = false;
-    renderAccount();
-  });
-}
-
-function logout() {
-  api("/api/auth/logout", { method: "POST", headers: authHeaders() }).catch(function() {});
-  setAccount("", null);
-  closeAccount();
-  toast(UI().acctLoggedOut);
 }
 
 // Latest backend answer: { mode, text, sessionId, explanation | answer, sources }
@@ -3158,31 +3194,8 @@ var cardRecord = null;  // record whose action card is open in the modal
 // Strings for content that is built from backend data
 var UI_TEXT = {
   en: {
-    acctTitle: "Your account",
-    acctLogin: "Log in",
-    acctRegister: "Create account",
-    acctRole: "I am a",
-    acctPatient: "Patient or family member",
-    acctDonor: "Blood donor",
-    acctName: "Full name",
-    acctPhone: "Mobile number (the one you use on WhatsApp)",
-    acctGroup: "Blood group",
-    acctGroupPick: "Choose…",
-    acctAddress: "Address (area and city)",
-    acctEmail: "Email",
-    acctPassword: "Password",
-    acctPasswordNew: "Password (at least 8 characters)",
-    acctWait: "Please wait…",
-    acctNeedAll: "Please fill in every field.",
-    acctWelcome: "Welcome, {name}!",
-    acctWho: "Signed in as {name}",
-    acctUses: "Your name, phone and blood group fill in forms for you. Message our WhatsApp bot from this number and it will offer them too.",
-    acctLogout: "Log out",
-    acctLoggedOut: "You are logged out.",
-    acctOff: "Accounts are not set up on this server yet.",
-    acctUseMine: "Use my account details (name, phone, blood group) for anything the message leaves out",
     working: "Working on it…",
-    offline: "Cannot reach the server. Is the backend running?",
+    offline: "No internet connection. Please check your network and try again.",
     needInput: "Explain a notice or ask a question first",
     yourDocument: "Your document",
     chars: "characters you entered",
@@ -3300,31 +3313,8 @@ var UI_TEXT = {
     agentOpen: "Talk to the voice assistant"
   },
   hi: {
-    acctTitle: "आपका खाता",
-    acctLogin: "लॉग इन",
-    acctRegister: "खाता बनाएं",
-    acctRole: "मैं हूँ",
-    acctPatient: "मरीज़ या परिवार का सदस्य",
-    acctDonor: "रक्तदाता",
-    acctName: "पूरा नाम",
-    acctPhone: "मोबाइल नंबर (जो आप WhatsApp पर इस्तेमाल करते हैं)",
-    acctGroup: "ब्लड ग्रुप",
-    acctGroupPick: "चुनें…",
-    acctAddress: "पता (इलाका और शहर)",
-    acctEmail: "ईमेल",
-    acctPassword: "पासवर्ड",
-    acctPasswordNew: "पासवर्ड (कम से कम 8 अक्षर)",
-    acctWait: "कृपया प्रतीक्षा करें…",
-    acctNeedAll: "कृपया हर जानकारी भरें।",
-    acctWelcome: "स्वागत है, {name}!",
-    acctWho: "{name} के रूप में लॉग इन",
-    acctUses: "आपका नाम, फ़ोन और ब्लड ग्रुप फ़ॉर्म में अपने आप भर जाते हैं। इसी नंबर से हमारे WhatsApp बॉट को मैसेज करें, वह भी इन्हें इस्तेमाल करने को पूछेगा।",
-    acctLogout: "लॉग आउट",
-    acctLoggedOut: "आप लॉग आउट हो गए हैं।",
-    acctOff: "इस सर्वर पर अभी खाते चालू नहीं हैं।",
-    acctUseMine: "संदेश में जो जानकारी नहीं है, उसके लिए मेरे खाते की जानकारी (नाम, फ़ोन, ब्लड ग्रुप) इस्तेमाल करें",
     working: "काम चल रहा है…",
-    offline: "सर्वर से संपर्क नहीं हो पा रहा है। क्या बैकएंड चल रहा है?",
+    offline: "इंटरनेट कनेक्शन नहीं है। कृपया नेटवर्क जांचें और फिर कोशिश करें।",
     needInput: "पहले कोई सूचना समझाएं या प्रश्न पूछें",
     yourDocument: "आपका दस्तावेज़",
     chars: "अक्षर जो आपने दर्ज किए",
@@ -3442,31 +3432,8 @@ var UI_TEXT = {
     agentOpen: "आवाज़ सहायक से बात करें"
   },
   te: {
-    acctTitle: "మీ ఖాతా",
-    acctLogin: "లాగిన్",
-    acctRegister: "ఖాతా సృష్టించండి",
-    acctRole: "నేను",
-    acctPatient: "రోగి లేదా కుటుంబ సభ్యుడు",
-    acctDonor: "రక్తదాత",
-    acctName: "పూర్తి పేరు",
-    acctPhone: "మొబైల్ నంబర్ (మీరు WhatsAppలో వాడేది)",
-    acctGroup: "బ్లడ్ గ్రూప్",
-    acctGroupPick: "ఎంచుకోండి…",
-    acctAddress: "చిరునామా (ప్రాంతం మరియు నగరం)",
-    acctEmail: "ఈమెయిల్",
-    acctPassword: "పాస్‌వర్డ్",
-    acctPasswordNew: "పాస్‌వర్డ్ (కనీసం 8 అక్షరాలు)",
-    acctWait: "దయచేసి వేచి ఉండండి…",
-    acctNeedAll: "దయచేసి అన్ని వివరాలు నింపండి.",
-    acctWelcome: "స్వాగతం, {name}!",
-    acctWho: "{name}గా లాగిన్ అయ్యారు",
-    acctUses: "మీ పేరు, ఫోన్ మరియు బ్లడ్ గ్రూప్ ఫారాల్లో ఆటోమేటిక్‌గా నిండుతాయి. ఇదే నంబర్ నుండి మా WhatsApp బాట్‌కు మెసేజ్ చేస్తే, అది కూడా వాటిని వాడాలా అని అడుగుతుంది.",
-    acctLogout: "లాగ్ అవుట్",
-    acctLoggedOut: "మీరు లాగ్ అవుట్ అయ్యారు.",
-    acctOff: "ఈ సర్వర్‌లో ఇంకా ఖాతాలు ఏర్పాటు కాలేదు.",
-    acctUseMine: "మెసేజ్‌లో లేని వివరాల కోసం నా ఖాతా వివరాలు (పేరు, ఫోన్, బ్లడ్ గ్రూప్) వాడండి",
     working: "పని జరుగుతోంది…",
-    offline: "సర్వర్‌ను చేరుకోలేకపోతున్నాం. బ్యాకెండ్ నడుస్తోందా?",
+    offline: "ఇంటర్నెట్ కనెక్షన్ లేదు. దయచేసి నెట్‌వర్క్ చూసి మళ్లీ ప్రయత్నించండి.",
     needInput: "ముందుగా ఒక నోటీసును వివరించండి లేదా ప్రశ్న అడగండి",
     yourDocument: "మీ పత్రం",
     chars: "మీరు నమోదు చేసిన అక్షరాలు",
@@ -3585,6 +3552,287 @@ var UI_TEXT = {
   }
 };
 function UI() { return UI_TEXT[langCode] || UI_TEXT.en; }
+
+// Errors, the accept flow, "My requests", the volunteer database screen, small toasts
+// and the voice assistant's fixed replies
+var XTRA_TEXT = {
+  en: {
+    appName: "Blood Warriors",
+    errOffline: "No internet connection. Please check your network and try again.",
+    errTimeout: "This is taking too long. Please try again.",
+    errBusy: "Too many tries. Please wait a few minutes and try again.",
+    errServer: "Something went wrong on our side. Please try again.",
+    errUnavailable: "The service is busy right now. Please try again in a few minutes.",
+    errGeneric: "Something went wrong. Please try again.",
+    sessionExpired: "Your sign-in has expired. Please sign in again.",
+    errAlreadyAccepted: "You have already accepted this request. Thank you!",
+    errDatePassed: "This request's date has passed. Please choose another request.",
+    errClosed: "Blood Warriors has closed this request. Thank you for offering!",
+    errGone: "This blood request no longer exists.",
+    errNoPhone: "Please add a valid phone number to your profile first.",
+    errNeedGroup: "Please choose your blood group.",
+    errLogin: "Incorrect email or password.",
+    errEmailTaken: "An account with this email address already exists.",
+    acceptThanks: "Thank you! Blood Warriors will call you to confirm the time and place.",
+    declineThanks: "Thanks for letting us know. Blood Warriors will ask other donors.",
+    accContactNote: "Blood Warriors will contact you on this number. To change it, edit your profile.",
+    accEditProfile: "✏️ Edit profile",
+    accNoPhoneShort: "No phone number in your profile",
+    myTitle: "🩸 My blood requests",
+    myIntro: "See when donors offer blood for your requests. Donor names and numbers stay private — Blood Warriors will call you.",
+    myEmpty: "You have not requested blood yet. Your requests will appear here after you send one.",
+    myLoading: "Loading your requests…",
+    myRefresh: "↻ Refresh",
+    myOffered: "{n} of {u} unit(s) — donors have offered",
+    myNoOffers: "No donor has offered yet. Blood Warriors is looking for donors.",
+    myOffer: "A donor ({g}) offered",
+    myNotified: "🔔 {n} donor(s) alerted",
+    myRequested: "Requested on {d}",
+    myNewOffer: "Good news! A donor offered blood for your {g} request.",
+    myHomeTitle: "My blood requests",
+    myHomeSub: "{n} request(s) • {a} donor offer(s) so far",
+    myHomeNone: "See your requests and donor offers",
+    stNew: "Received", stNotified: "Donors alerted", stNoDonors: "Looking for donors",
+    stAccepted: "Donor found", stFulfilled: "Fulfilled", stClosed: "Closed", stExpired: "Date passed",
+    justNow: "just now", minAgo: "{n} min ago", hrAgo: "{n} h ago", dayAgo: "{n} day(s) ago",
+    agentRequests: "{n} request(s).",
+    agentTriageStatus: "Status: {s}.", agentStillNeeded: "Still needed:",
+    copyNotAvailable: "Copy not available",
+    speechNotSupported: "Speech recognition is not supported in this browser. Please type instead.",
+    speechListening: "Listening… speak your notice or question",
+    speechCaptured: "Voice captured!",
+    speechError: "Could not hear you. Please try again or type instead.",
+    textCleared: "Text cleared",
+    explainedInstead: "This looks like a document, so we explained it. To ask about it, upload it as a file and type your question.",
+    originalCopied: "Original hospital text copied",
+    audioNotSupported: "Reading aloud is not supported on this device",
+    speechStopped: "Stopped reading",
+    readingAloud: "Reading aloud in {l}…",
+    textSize: "Text size: {v}", sizeLarge: "Large", sizeNormal: "Normal",
+    contrast: "High contrast: {v}", on: "On", off: "Off",
+    themeSet: "Theme: {v}", themeDark: "Dark", themeLight: "Light",
+    // Volunteer database screen
+    dbHeading: "Blood request database", dbBack: "Back to Triage",
+    dbBg: "Blood group", dbUrg: "Urgency", dbCity: "City / district", dbCityPh: "Search city…", dbStatus: "Status",
+    dbAll: "All", urgCritical: "Critical", urgHigh: "High", urgNormal: "Normal",
+    dbLoading: "Loading records…",
+    dbShowing: "Showing {n} request(s), newest first", dbNewToday: " • 🔔 {n} new in the last 24 hours",
+    dbNone: "No requests match these filters.", dbNew: "🔔 New", dbActionCard: "Action Card →", dbUnits: "unit(s)",
+    dbAlerted: "🔔 {n} donor(s) alerted in {c} — {a} accepted, {d} declined, {p} waiting",
+    dbNoneAlerted: "🔔 No donors alerted yet (no registered {g} donors in {c})", dbThisCity: "this city",
+    dbAppAccount: "App account", dbRegistry: "Donor registry", dbRecent: " • ⚠ donated recently",
+    dbCall: "Call {name}", dbWhatsApp: "WhatsApp {name}", dbLastUpdate: "Last update:",
+    dbReopen: "↩ Reopen", dbNotify: "🔔 Alert matching donors", dbMarkFulfilled: "✓ Mark fulfilled", dbClose: "✕ Close",
+    dbNotePrompt: "Note for {id} (optional), e.g. \"2 units given at the hospital\"",
+    dbMoreAlerted: "{n} more donor(s) alerted", dbAllAlerted: "All matching donors were already alerted ({n})",
+    dbNoAccepted: "✋ No donors have accepted yet.", dbAccepted: "✋ {n} of {u} donor(s) accepted", dbVolunteer: ", volunteer",
+    replyPending: "⏳ Waiting", replyAccepted: "✓ Accepted", replyDeclined: "✕ Declined",
+    cardGenerating: "Generating action card…", cardCopied: "Message copied — paste it in WhatsApp",
+    navTriage: "Triage", navDatabase: "Database", navDonate: "Donate"
+  },
+  hi: {
+    appName: "ब्लड वॉरियर्स",
+    errOffline: "इंटरनेट कनेक्शन नहीं है। कृपया नेटवर्क जांचें और फिर कोशिश करें।",
+    errTimeout: "इसमें बहुत समय लग रहा है। कृपया फिर से कोशिश करें।",
+    errBusy: "बहुत बार कोशिश हुई। कृपया कुछ मिनट रुककर फिर कोशिश करें।",
+    errServer: "हमारी तरफ़ से कुछ गड़बड़ हुई। कृपया फिर से कोशिश करें।",
+    errUnavailable: "सेवा अभी व्यस्त है। कृपया कुछ मिनट बाद फिर कोशिश करें।",
+    errGeneric: "कुछ गड़बड़ हुई। कृपया फिर से कोशिश करें।",
+    sessionExpired: "आपका साइन-इन समाप्त हो गया है। कृपया फिर से साइन इन करें।",
+    errAlreadyAccepted: "आप यह अनुरोध पहले ही स्वीकार कर चुके हैं। धन्यवाद!",
+    errDatePassed: "इस अनुरोध की तारीख निकल गई है। कृपया कोई और अनुरोध चुनें।",
+    errClosed: "ब्लड वॉरियर्स ने यह अनुरोध बंद कर दिया है। मदद के लिए आगे आने का धन्यवाद!",
+    errGone: "यह रक्त अनुरोध अब मौजूद नहीं है।",
+    errNoPhone: "कृपया पहले अपनी प्रोफ़ाइल में सही फ़ोन नंबर जोड़ें।",
+    errNeedGroup: "कृपया अपना ब्लड ग्रुप चुनें।",
+    errLogin: "ईमेल या पासवर्ड गलत है।",
+    errEmailTaken: "इस ईमेल से पहले ही एक खाता बना है।",
+    acceptThanks: "धन्यवाद! ब्लड वॉरियर्स समय और जगह तय करने के लिए आपको कॉल करेगा।",
+    declineThanks: "बताने के लिए धन्यवाद। ब्लड वॉरियर्स दूसरे रक्तदाताओं से पूछेगा।",
+    accContactNote: "ब्लड वॉरियर्स आपसे इसी नंबर पर संपर्क करेगा। इसे बदलने के लिए अपनी प्रोफ़ाइल बदलें।",
+    accEditProfile: "✏️ प्रोफ़ाइल बदलें",
+    accNoPhoneShort: "आपकी प्रोफ़ाइल में फ़ोन नंबर नहीं है",
+    myTitle: "🩸 मेरे रक्त अनुरोध",
+    myIntro: "देखें कि आपके अनुरोध के लिए रक्तदाता कब आगे आए। रक्तदाता का नाम और नंबर निजी रहते हैं — ब्लड वॉरियर्स आपको कॉल करेगा।",
+    myEmpty: "आपने अभी तक रक्त का अनुरोध नहीं किया है। अनुरोध भेजने के बाद वह यहां दिखेगा।",
+    myLoading: "आपके अनुरोध लोड हो रहे हैं…",
+    myRefresh: "↻ ताज़ा करें",
+    myOffered: "{u} में से {n} यूनिट — रक्तदाता आगे आए हैं",
+    myNoOffers: "अभी तक कोई रक्तदाता आगे नहीं आया। ब्लड वॉरियर्स रक्तदाता ढूंढ रहा है।",
+    myOffer: "एक रक्तदाता ({g}) आगे आया",
+    myNotified: "🔔 {n} रक्तदाताओं को सूचना भेजी गई",
+    myRequested: "{d} को अनुरोध किया",
+    myNewOffer: "अच्छी खबर! आपके {g} अनुरोध के लिए एक रक्तदाता आगे आया है।",
+    myHomeTitle: "मेरे रक्त अनुरोध",
+    myHomeSub: "{n} अनुरोध • अब तक {a} रक्तदाता आगे आए",
+    myHomeNone: "अपने अनुरोध और रक्तदाताओं के जवाब देखें",
+    stNew: "मिल गया", stNotified: "रक्तदाताओं को सूचना भेजी", stNoDonors: "रक्तदाता ढूंढ रहे हैं",
+    stAccepted: "रक्तदाता मिल गया", stFulfilled: "पूरा हुआ", stClosed: "बंद", stExpired: "तारीख निकल गई",
+    justNow: "अभी", minAgo: "{n} मिनट पहले", hrAgo: "{n} घंटे पहले", dayAgo: "{n} दिन पहले",
+    agentRequests: "{n} अनुरोध।",
+    agentTriageStatus: "स्थिति: {s}।", agentStillNeeded: "अभी भी चाहिए:",
+    copyNotAvailable: "कॉपी नहीं हो सका",
+    speechNotSupported: "इस ब्राउज़र में बोलकर लिखना नहीं चलता। कृपया टाइप करें।",
+    speechListening: "सुन रहे हैं… अपनी सूचना या प्रश्न बोलें",
+    speechCaptured: "आवाज़ मिल गई!",
+    speechError: "आवाज़ सुनाई नहीं दी। कृपया फिर कोशिश करें या टाइप करें।",
+    textCleared: "टेक्स्ट हटा दिया",
+    explainedInstead: "यह एक दस्तावेज़ लगता है, इसलिए हमने इसे समझाया। इसके बारे में सवाल पूछने के लिए इसे फ़ाइल के रूप में अपलोड करें और अपना सवाल लिखें।",
+    originalCopied: "अस्पताल का मूल टेक्स्ट कॉपी हुआ",
+    audioNotSupported: "इस डिवाइस पर पढ़कर सुनाना उपलब्ध नहीं है",
+    speechStopped: "पढ़ना रोक दिया",
+    readingAloud: "{l} में पढ़कर सुना रहे हैं…",
+    textSize: "अक्षर का आकार: {v}", sizeLarge: "बड़ा", sizeNormal: "सामान्य",
+    contrast: "हाई कॉन्ट्रास्ट: {v}", on: "चालू", off: "बंद",
+    themeSet: "थीम: {v}", themeDark: "डार्क", themeLight: "लाइट",
+    dbHeading: "रक्त अनुरोध डेटाबेस", dbBack: "ट्राइएज पर वापस",
+    dbBg: "ब्लड ग्रुप", dbUrg: "तात्कालिकता", dbCity: "शहर / ज़िला", dbCityPh: "शहर खोजें…", dbStatus: "स्थिति",
+    dbAll: "सभी", urgCritical: "गंभीर", urgHigh: "अधिक", urgNormal: "सामान्य",
+    dbLoading: "रिकॉर्ड लोड हो रहे हैं…",
+    dbShowing: "{n} अनुरोध, नए पहले", dbNewToday: " • 🔔 पिछले 24 घंटों में {n} नए",
+    dbNone: "इन फ़िल्टरों से मेल खाता कोई अनुरोध नहीं है।", dbNew: "🔔 नया", dbActionCard: "एक्शन कार्ड →", dbUnits: "यूनिट",
+    dbAlerted: "🔔 {c} में {n} रक्तदाताओं को सूचना — {a} ने स्वीकार किया, {d} ने मना किया, {p} का इंतज़ार",
+    dbNoneAlerted: "🔔 अभी किसी रक्तदाता को सूचना नहीं गई ({c} में कोई पंजीकृत {g} रक्तदाता नहीं)", dbThisCity: "इस शहर",
+    dbAppAccount: "ऐप खाता", dbRegistry: "रक्तदाता सूची", dbRecent: " • ⚠ हाल में रक्तदान किया",
+    dbCall: "{name} को कॉल करें", dbWhatsApp: "{name} को व्हाट्सऐप करें", dbLastUpdate: "पिछला अपडेट:",
+    dbReopen: "↩ फिर से खोलें", dbNotify: "🔔 मेल खाते रक्तदाताओं को सूचना दें", dbMarkFulfilled: "✓ पूरा हुआ", dbClose: "✕ बंद करें",
+    dbNotePrompt: "{id} के लिए नोट (वैकल्पिक), जैसे \"अस्पताल में 2 यूनिट दी गईं\"",
+    dbMoreAlerted: "{n} और रक्तदाताओं को सूचना भेजी", dbAllAlerted: "सभी मेल खाते रक्तदाताओं को पहले ही सूचना भेजी जा चुकी है ({n})",
+    dbNoAccepted: "✋ अभी तक किसी रक्तदाता ने स्वीकार नहीं किया।", dbAccepted: "✋ {u} में से {n} रक्तदाताओं ने स्वीकार किया", dbVolunteer: ", स्वयंसेवक",
+    replyPending: "⏳ इंतज़ार", replyAccepted: "✓ स्वीकार किया", replyDeclined: "✕ मना किया",
+    cardGenerating: "एक्शन कार्ड बन रहा है…", cardCopied: "संदेश कॉपी हुआ — व्हाट्सऐप में पेस्ट करें",
+    navTriage: "ट्राइएज", navDatabase: "डेटाबेस", navDonate: "रक्तदान"
+  },
+  te: {
+    appName: "బ్లడ్ వారియర్స్",
+    errOffline: "ఇంటర్నెట్ కనెక్షన్ లేదు. దయచేసి నెట్‌వర్క్ చూసి మళ్లీ ప్రయత్నించండి.",
+    errTimeout: "దీనికి చాలా సమయం పడుతోంది. దయచేసి మళ్లీ ప్రయత్నించండి.",
+    errBusy: "చాలాసార్లు ప్రయత్నించారు. దయచేసి కొన్ని నిమిషాలు ఆగి మళ్లీ ప్రయత్నించండి.",
+    errServer: "మా వైపు ఏదో తప్పు జరిగింది. దయచేసి మళ్లీ ప్రయత్నించండి.",
+    errUnavailable: "సేవ ప్రస్తుతం బిజీగా ఉంది. దయచేసి కొన్ని నిమిషాల తర్వాత ప్రయత్నించండి.",
+    errGeneric: "ఏదో తప్పు జరిగింది. దయచేసి మళ్లీ ప్రయత్నించండి.",
+    sessionExpired: "మీ సైన్-ఇన్ గడువు ముగిసింది. దయచేసి మళ్లీ సైన్ ఇన్ చేయండి.",
+    errAlreadyAccepted: "మీరు ఈ అభ్యర్థనను ఇప్పటికే అంగీకరించారు. ధన్యవాదాలు!",
+    errDatePassed: "ఈ అభ్యర్థన తేదీ దాటిపోయింది. దయచేసి మరో అభ్యర్థనను ఎంచుకోండి.",
+    errClosed: "బ్లడ్ వారియర్స్ ఈ అభ్యర్థనను ముగించారు. ముందుకు వచ్చినందుకు ధన్యవాదాలు!",
+    errGone: "ఈ రక్త అభ్యర్థన ఇక లేదు.",
+    errNoPhone: "దయచేసి ముందుగా మీ ప్రొఫైల్‌లో సరైన ఫోన్ నంబర్ జోడించండి.",
+    errNeedGroup: "దయచేసి మీ బ్లడ్ గ్రూప్ ఎంచుకోండి.",
+    errLogin: "ఈమెయిల్ లేదా పాస్‌వర్డ్ తప్పు.",
+    errEmailTaken: "ఈ ఈమెయిల్‌తో ఇప్పటికే ఒక ఖాతా ఉంది.",
+    acceptThanks: "ధన్యవాదాలు! సమయం, స్థలం నిర్ధారించడానికి బ్లడ్ వారియర్స్ మీకు కాల్ చేస్తారు.",
+    declineThanks: "తెలియజేసినందుకు ధన్యవాదాలు. బ్లడ్ వారియర్స్ ఇతర దాతలను అడుగుతారు.",
+    accContactNote: "బ్లడ్ వారియర్స్ మిమ్మల్ని ఈ నంబర్‌లో సంప్రదిస్తారు. మార్చాలంటే మీ ప్రొఫైల్‌ను సవరించండి.",
+    accEditProfile: "✏️ ప్రొఫైల్ సవరించండి",
+    accNoPhoneShort: "మీ ప్రొఫైల్‌లో ఫోన్ నంబర్ లేదు",
+    myTitle: "🩸 నా రక్త అభ్యర్థనలు",
+    myIntro: "మీ అభ్యర్థనలకు దాతలు ఎప్పుడు ముందుకు వచ్చారో చూడండి. దాతల పేరు, నంబర్ గోప్యంగా ఉంటాయి — బ్లడ్ వారియర్స్ మీకు కాల్ చేస్తారు.",
+    myEmpty: "మీరు ఇంకా రక్తం కోసం అభ్యర్థించలేదు. అభ్యర్థన పంపిన తర్వాత ఇక్కడ కనిపిస్తుంది.",
+    myLoading: "మీ అభ్యర్థనలు లోడ్ అవుతున్నాయి…",
+    myRefresh: "↻ రిఫ్రెష్",
+    myOffered: "{u}లో {n} యూనిట్లు — దాతలు ముందుకు వచ్చారు",
+    myNoOffers: "ఇంకా ఏ దాతా ముందుకు రాలేదు. బ్లడ్ వారియర్స్ దాతల కోసం వెతుకుతున్నారు.",
+    myOffer: "ఒక దాత ({g}) ముందుకు వచ్చారు",
+    myNotified: "🔔 {n} దాతలకు సమాచారం పంపాం",
+    myRequested: "{d}న అభ్యర్థించారు",
+    myNewOffer: "శుభవార్త! మీ {g} అభ్యర్థనకు ఒక దాత ముందుకు వచ్చారు.",
+    myHomeTitle: "నా రక్త అభ్యర్థనలు",
+    myHomeSub: "{n} అభ్యర్థనలు • ఇప్పటివరకు {a} దాతలు ముందుకు వచ్చారు",
+    myHomeNone: "మీ అభ్యర్థనలు, దాతల స్పందనలు చూడండి",
+    stNew: "అందింది", stNotified: "దాతలకు సమాచారం పంపాం", stNoDonors: "దాతల కోసం వెతుకుతున్నాం",
+    stAccepted: "దాత దొరికారు", stFulfilled: "పూర్తయింది", stClosed: "ముగిసింది", stExpired: "తేదీ దాటిపోయింది",
+    justNow: "ఇప్పుడే", minAgo: "{n} నిమిషాల క్రితం", hrAgo: "{n} గంటల క్రితం", dayAgo: "{n} రోజుల క్రితం",
+    agentRequests: "{n} అభ్యర్థనలు.",
+    agentTriageStatus: "స్థితి: {s}.", agentStillNeeded: "ఇంకా కావాలి:",
+    copyNotAvailable: "కాపీ చేయడం కుదరలేదు",
+    speechNotSupported: "ఈ బ్రౌజర్‌లో మాట్లాడి రాయడం పనిచేయదు. దయచేసి టైప్ చేయండి.",
+    speechListening: "వింటున్నాం… మీ నోటీసు లేదా ప్రశ్న చెప్పండి",
+    speechCaptured: "మీ మాట అందింది!",
+    speechError: "మీ మాట వినబడలేదు. మళ్లీ ప్రయత్నించండి లేదా టైప్ చేయండి.",
+    textCleared: "వచనం తొలగించబడింది",
+    explainedInstead: "ఇది ఒక పత్రంలా ఉంది, అందుకే దీన్ని వివరించాము. దీని గురించి ప్రశ్న అడగాలంటే, దీన్ని ఫైల్‌గా అప్‌లోడ్ చేసి మీ ప్రశ్న టైప్ చేయండి.",
+    originalCopied: "ఆసుపత్రి అసలు వచనం కాపీ అయింది",
+    audioNotSupported: "ఈ పరికరంలో చదివి వినిపించడం అందుబాటులో లేదు",
+    speechStopped: "చదవడం ఆపాం",
+    readingAloud: "{l}లో చదివి వినిపిస్తున్నాం…",
+    textSize: "అక్షరాల పరిమాణం: {v}", sizeLarge: "పెద్దది", sizeNormal: "సాధారణం",
+    contrast: "హై కాంట్రాస్ట్: {v}", on: "ఆన్", off: "ఆఫ్",
+    themeSet: "థీమ్: {v}", themeDark: "డార్క్", themeLight: "లైట్",
+    dbHeading: "రక్త అభ్యర్థనల డేటాబేస్", dbBack: "ట్రయేజ్‌కు వెనక్కి",
+    dbBg: "బ్లడ్ గ్రూప్", dbUrg: "అత్యవసరత", dbCity: "నగరం / జిల్లా", dbCityPh: "నగరం వెతకండి…", dbStatus: "స్థితి",
+    dbAll: "అన్నీ", urgCritical: "అత్యవసరం", urgHigh: "ఎక్కువ", urgNormal: "సాధారణం",
+    dbLoading: "రికార్డులు లోడ్ అవుతున్నాయి…",
+    dbShowing: "{n} అభ్యర్థనలు, కొత్తవి ముందు", dbNewToday: " • 🔔 గత 24 గంటల్లో {n} కొత్తవి",
+    dbNone: "ఈ ఫిల్టర్‌లకు సరిపోయే అభ్యర్థనలు లేవు.", dbNew: "🔔 కొత్తది", dbActionCard: "యాక్షన్ కార్డ్ →", dbUnits: "యూనిట్లు",
+    dbAlerted: "🔔 {c}లో {n} దాతలకు సమాచారం — {a} అంగీకరించారు, {d} తిరస్కరించారు, {p} వేచి ఉన్నారు",
+    dbNoneAlerted: "🔔 ఇంకా ఏ దాతకూ సమాచారం వెళ్లలేదు ({c}లో నమోదైన {g} దాతలు లేరు)", dbThisCity: "ఈ నగరం",
+    dbAppAccount: "యాప్ ఖాతా", dbRegistry: "దాతల జాబితా", dbRecent: " • ⚠ ఇటీవల రక్తదానం చేశారు",
+    dbCall: "{name}కు కాల్ చేయండి", dbWhatsApp: "{name}కు వాట్సాప్ చేయండి", dbLastUpdate: "చివరి అప్‌డేట్:",
+    dbReopen: "↩ మళ్లీ తెరవండి", dbNotify: "🔔 సరిపోయే దాతలకు సమాచారం పంపండి", dbMarkFulfilled: "✓ పూర్తయింది", dbClose: "✕ ముగించండి",
+    dbNotePrompt: "{id} కోసం గమనిక (ఐచ్ఛికం), ఉదా. \"ఆసుపత్రిలో 2 యూనిట్లు ఇచ్చారు\"",
+    dbMoreAlerted: "మరో {n} దాతలకు సమాచారం పంపాం", dbAllAlerted: "సరిపోయే దాతలందరికీ ఇప్పటికే సమాచారం వెళ్లింది ({n})",
+    dbNoAccepted: "✋ ఇంకా ఏ దాతా అంగీకరించలేదు.", dbAccepted: "✋ {u}లో {n} దాతలు అంగీకరించారు", dbVolunteer: ", వాలంటీర్",
+    replyPending: "⏳ వేచి ఉంది", replyAccepted: "✓ అంగీకరించారు", replyDeclined: "✕ తిరస్కరించారు",
+    cardGenerating: "యాక్షన్ కార్డ్ సిద్ధమవుతోంది…", cardCopied: "సందేశం కాపీ అయింది — వాట్సాప్‌లో పేస్ట్ చేయండి",
+    navTriage: "ట్రయేజ్", navDatabase: "డేటాబేస్", navDonate: "దానం"
+  }
+};
+function XUI() { return XTRA_TEXT[langCode] || XTRA_TEXT.en; }
+
+// Pasted text that is a notice or report rather than a question: long, several
+// sentences, and not ending in a question.
+function looksLikeDocument(text) {
+  var t = String(text || "").trim();
+  if (t.length < 280) return false;
+  if (/[?？]\s*$/.test(t)) return false;
+  var sentences = t.split(/[.!।\n]+/).filter(function (x) { return x.trim().length > 15; });
+  return sentences.length >= 3;
+}
+
+// Request status (from the server, in English) -> translated label
+var STATUS_KEY = {
+  "New": "stNew", "Donors notified": "stNotified", "No donors found": "stNoDonors",
+  "Donor accepted": "stAccepted", "Fulfilled": "stFulfilled", "Closed": "stClosed"
+};
+function statusLabel(status) {
+  var key = STATUS_KEY[status];
+  return key ? XUI()[key] : String(status || "");
+}
+
+// Known English server messages -> the same message in the page's language
+var SERVER_MESSAGES = {
+  "You have already accepted this request. Thank you!": "errAlreadyAccepted",
+  "This request's date has passed. Please choose another request.": "errDatePassed",
+  "Blood Warriors has closed this request. Thank you for offering!": "errClosed",
+  "This blood request no longer exists.": "errGone",
+  "Please add a valid phone number to your profile first.": "errNoPhone",
+  "Please choose your blood group.": "errNeedGroup",
+  "Incorrect email or password.": "errLogin",
+  "An account with this email address already exists.": "errEmailTaken",
+  "Thank you! Blood Warriors will call you to confirm the time and place.": "acceptThanks",
+  "Thanks for letting us know. Blood Warriors will ask other donors.": "declineThanks",
+  "Too many requests from this device. Please try again later.": "errBusy",
+  "Session expired or invalid. Please log in again.": "sessionExpired",
+  "A valid Bearer token is required.": "sessionExpired"
+};
+function serverText(message) {
+  if (message === "Please agree to share your contact details with Blood Warriors.") return UI().accNeedConsent;
+  if (message === "Please sign in or create an account to use blood requests.") return IUI().signInNeeded;
+  if (message === "Please sign in with a Blood Warriors volunteer account.") return IUI().volunteerOnly;
+  var key = SERVER_MESSAGES[message];
+  return key ? XUI()[key] : message;
+}
+
+// "3 min ago" for an ISO time from the server (local time, no zone)
+function timeAgo(iso) {
+  var t = Date.parse(String(iso || "").replace(" ", "T"));
+  if (isNaN(t)) return "";
+  var x = XUI(), mins = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (mins < 1) return x.justNow;
+  if (mins < 60) return fill(x.minAgo, { n: mins });
+  if (mins < 60 * 24) return fill(x.hrAgo, { n: Math.round(mins / 60) });
+  return fill(x.dayAgo, { n: Math.round(mins / 1440) });
+}
 
 function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, function(c) {
@@ -3706,7 +3954,7 @@ function sendChat(sessionId, input, log, btn) {
 function copyToClipboard(text, done) {
   (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(
     function() { toast(done); },
-    function() { toast("Copy not available"); }
+    function() { toast(XUI().copyNotAvailable); }
   );
 }
 
@@ -3777,7 +4025,7 @@ function switchRole(next) {
     count();
   }
   role = next;
-  $$(".role-card").forEach(function(c) {
+  $$(".role-card[data-role]").forEach(function(c) {
     var on = c.dataset.role === next;
     c.classList.toggle("sel", on);
     c.setAttribute("aria-pressed", String(on));
@@ -3801,13 +4049,66 @@ function toast(msg) {
   setTimeout(function() { t.classList.remove("on"); }, 2400);
 }
 
-// Navigation controller
-function go(target) {
+// Browser tab title for a screen, e.g. "Request Blood · Blood Warriors"
+function pageTitle(target) {
+  var name = String(target) === "auth" ? IUI().signIn : screenTitle(target);
+  return (name ? name + " · " : "") + XUI().appName;
+}
+
+// Android back button: every screen change adds a history entry, and Back shows the
+// previous screen instead of leaving the app. Moving to or from the sign-in page
+// replaces the entry, so Back never returns to sign-in from inside the app (or into the
+// app after signing out).
+var historyStarted = false;
+function recordHistory(target, previous) {
+  if (!window.history || !history.pushState) return;
+  var state = { screen: target };
+  try {
+    if (!historyStarted || String(target) === "auth" || String(previous) === "auth") history.replaceState(state, "");
+    else if (String(target) !== String(previous)) history.pushState(state, "");
+    historyStarted = true;
+  } catch (e) {}
+}
+
+function onHistoryBack(e) {
+  // Back first closes an open popup or the voice assistant, and stays on this screen
+  var modal = $$(".modal-overlay:not(.hide)").pop();
+  var panelOpen = !$("#agentPanel").classList.contains("hide");
+  if (modal || panelOpen) {
+    if (modal) {
+      var close = $("[aria-label^='Close'], [aria-label^='Cancel'], #btnDoneA11y", modal) || $("button", modal);
+      if (close) close.click(); else modal.classList.add("hide");
+    } else {
+      $("#agentClose").click();
+    }
+    try { history.pushState({ screen: cur }, ""); } catch (err) {}
+    return;
+  }
+  // Signed out on the sign-in page: older entries belong to the previous account, so
+  // stay here (each Back still uses up one entry, so the app can be left as usual)
+  if (!authSession() && String(cur) === "auth") return;
+  var state = e.state;
+  var target = state && state.screen !== undefined ? state.screen : (authSession() ? ROLE_HOME[role] : "auth");
+  if (String(target) === "auth" && authSession()) target = ROLE_HOME[role];
+  go(target, true);
+}
+
+// Navigation controller (fromHistory: called for the Back button, so add no new entry)
+function go(target, fromHistory) {
+  if (target === undefined || target === null || target === "") target = ROLE_HOME[role] || 2;
+  var asked = String(target);
+  if ((asked === "d-req" || asked.indexOf("c-") === 0) && !authSession()) {
+    toast(IUI().signInNeeded);
+    return openAuth("login");
+  }
+  if (asked === "c-db" && role !== "coordinator") {
+    toast(IUI().volunteerOnly);
+    target = ROLE_HOME[role];
+  }
   if ((String(target) === "3" || String(target) === "4") && !result) {
     toast(UI().needInput);
     target = 2;
   }
-  cur = target;
   var secId;
   if (target === 1 || target === "1") secId = "s1";
   else if (target === "1b") secId = "s1b";
@@ -3816,6 +4117,14 @@ function go(target) {
   else if (/^[dc]-/.test(target.toString())) secId = "s-" + target.replace("-", ""); // "d-home" -> "s-dhome", "c-db" -> "s-cdb"
   else if (target.toString().startsWith("s-")) secId = target;
   else secId = "s-" + target;
+  // A screen that does not exist (e.g. an old link) must never hide every section
+  if (!document.getElementById(secId)) {
+    var home = authSession() || String(cur) !== "auth" ? ROLE_HOME[role] : "auth";
+    return String(home) === asked ? undefined : go(home, fromHistory);
+  }
+  var previous = cur;
+  cur = target;
+  if (!fromHistory) recordHistory(target, previous);
 
   // Toggle sections
   $$("section").forEach(function(s) {
@@ -3823,7 +4132,7 @@ function go(target) {
   });
 
   // Header & bottom nav visibility
-  var isWelcome = (target === 1 || target === "1");
+  var isWelcome = String(target) === "auth";
   $("#hd").classList.toggle("hide", isWelcome);
   $("#nav").classList.toggle("hide", isWelcome);
 
@@ -3833,6 +4142,7 @@ function go(target) {
   }
   var badge = ROLE_BADGE[role] || ROLE_BADGE.patient;
   $("#roleBadge").textContent = (ROLE_NAMES[langCode] || ROLE_NAMES.en)[role] || badge[0];
+  if (!authSession()) $("#roleBadge").textContent = IUI().guest + " · " + $("#roleBadge").textContent;
   $("#roleBadge").className = "pill " + badge[1];
 
   // The Ask & Explain screens (2-5) are shared: donors see them under their own nav,
@@ -3848,7 +4158,7 @@ function go(target) {
   $("#patientNavRow").classList.toggle("hide", isDonorScreen || isCoordScreen);
   $("#donorNavRow").classList.toggle("hide", !isDonorScreen);
   $("#coordNavRow").classList.toggle("hide", !isCoordScreen);
-  $("#nav").className = isDonorScreen ? "donor-nav" : isCoordScreen ? "coord-nav" : "";
+  $("#nav").className = (isDonorScreen ? "donor-nav" : isCoordScreen ? "coord-nav" : "") + (isWelcome ? " hide" : "");
   $$("#nav .row button").forEach(function(b) {
     var on = b.dataset.go === String(target) ||
       (b.parentNode.id === "donorNavRow" && b.dataset.go === "2" && askFlow);
@@ -3856,7 +4166,9 @@ function go(target) {
   });
 
   if (target === "c-db") loadRecords();
+  if (target === "d-home") loadInbox();
   if (target === "c-triage") applyTriageCopy();
+  if ((target === "c-triage" || String(target) === "2") && isSignedInPatient()) loadMyRequests(true);
   if (String(target) === "d-req") {
     $("#backToDonHome3").parentNode.dataset.go = role === "coordinator" ? "c-triage" : "d-home";
     loadRequests(); // fresh "accepted" counts
@@ -3870,6 +4182,18 @@ function go(target) {
 
   // Scroll to top
   window.scrollTo(0, 0);
+
+  // Tab title, and screen readers start reading at the new screen's heading (not when
+  // the voice assistant or a popup has the focus, and not on the sign-in page, which
+  // focuses its first field itself)
+  document.title = pageTitle(target);
+  var heading = $("#" + secId + " h1, #" + secId + " h2");
+  var busyElsewhere = document.activeElement && document.activeElement.closest &&
+    document.activeElement.closest("#agentPanel, .modal-overlay");
+  if (heading && !isWelcome && !busyElsewhere && previous !== target) {
+    if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+    heading.focus({ preventScroll: true });
+  }
 }
 
 // Set application language and re-render all dynamic copy
@@ -3878,16 +4202,12 @@ function setLanguage(idx) {
   langCode = LANGS_DEF[lang][3];
   document.documentElement.lang = langCode;
 
-  // Render language selection cards
-  $("#langs").innerHTML = LANGS_DEF.map(function(l, i) {
-    return '<button class="lang' + (i === lang ? ' sel' : '') + '" data-lang="' + i + '" aria-pressed="' + (i === lang) + '">' +
-      '<span class="r">' + (i === lang ? '✓' : '') + '</span>' +
-      '<div><b>' + l[0] + '</b><small>' + l[1] + '</small></div>' +
-      '<span class="pill">' + l[2] + '</span>' +
-    '</button>';
-  }).join("");
-
-  $("#selLbl").textContent = UI().selected + LANGS_DEF[lang][0];
+  // Corner language switch: highlight the current language
+  $$(".lang-tab button").forEach(function(b) {
+    var on = +b.dataset.lang === lang;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
   $("#lgNow").textContent = LANGS_DEF[lang][0];
 
   // Apply translations to all DOM elements with matching keys
@@ -3907,6 +4227,8 @@ function setLanguage(idx) {
 
   // Labels for backend-driven parts of the page
   $("#chatHeading").textContent = UI().chatHeading;
+  if (typeof renderInbox === "function" && $("#donInbox")) renderInbox();
+  if (typeof renderAuthPage === "function" && $("#authForm")) renderAuthPage();
   $("#chatInput").placeholder = UI().chatPlaceholder;
   $("#chatSend").textContent = UI().chatSend;
   $("#go").textContent = goLabel();
@@ -3931,7 +4253,11 @@ function setLanguage(idx) {
   if (SCREEN_TITLES[cur]) $("#hdSubText").textContent = screenTitle(cur);
   $("#roleBadge").textContent = (ROLE_NAMES[langCode] || ROLE_NAMES.en)[role] || "";
   renderRequests(activeFilter("bgroup"), activeFilter("city"));
-  renderAccount();
+
+  renderMyRequests();
+  applyDbCopy();
+  if ($("#cRecords").children.length && String(cur) === "c-db") loadRecords(true);
+  document.title = pageTitle(cur);
 
   storageSet("ea_lang", lang);
 }
@@ -4026,8 +4352,15 @@ function renderResult() {
 
   var e = result.explanation;
   renderFull();
-  $("#sumTxt").innerHTML = '<p style="margin:0">' + sourceLink(esc(e.summary), e.summary_quote) + "</p>" +
-    metaRow(sourceRef(e.summary_quote));
+  // Longer documents get a summary in a few short paragraphs (separated by blank
+  // lines); the first one links to the sentence it comes from.
+  // (the model sometimes separates paragraphs with a run of spaces instead of a blank line)
+  var paras = String(e.summary || "").split(/\n\s*\n| {3,}/).map(function (s) { return s.trim(); })
+    .filter(Boolean);
+  $("#sumTxt").innerHTML = '<div class="sum-body">' + paras.map(function (p, i) {
+    var html = esc(p).replace(/\n/g, "<br>");
+    return "<p>" + (i === 0 ? sourceLink(html, e.summary_quote) : html) + "</p>";
+  }).join("") + "</div>" + metaRow(sourceRef(e.summary_quote));
 
   // The warning icon is drawn by the callout, so drop the one the model adds
   var warning = String(e.warning || "").replace(/^\s*⚠️?\s*/, "");
@@ -4221,7 +4554,7 @@ function checkSymptomOrMedication(text) {
 function initSpeechInput() {
   var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) {
-    toast("Speech recognition is not supported in this browser. Please type directly.");
+    toast(XUI().speechNotSupported);
     return;
   }
 
@@ -4242,7 +4575,7 @@ function initSpeechInput() {
     isRecording = true;
     $("#recordingBadge").classList.remove("hide");
     $("#btnMic").classList.add("active-recording");
-    toast("Listening... Speak your notice or question");
+    toast(XUI().speechListening);
   };
 
   speechRecognition.onresult = function(event) {
@@ -4250,11 +4583,11 @@ function initSpeechInput() {
     var x = $("#txt");
     x.value = (x.value ? x.value + " " : "") + transcript;
     count();
-    toast("Voice captured!");
+    toast(XUI().speechCaptured);
   };
 
   speechRecognition.onerror = function(err) {
-    toast("Speech recognition error: " + (err.error || "unavailable"));
+    toast(XUI().speechError);
     isRecording = false;
     $("#recordingBadge").classList.add("hide");
     $("#btnMic").classList.remove("active-recording");
@@ -4348,7 +4681,21 @@ var TRIAGE_UI = {
     sent: "✓ Request sent",
     sentNote: "Your request ID is {id}. A Blood Warriors volunteer will call you, and donors can now see the blood group, hospital and city (not your name or phone).",
     sendBlocked: "Add the missing details first, then send.", analyzing: "Checking…", saving: "Sending…",
-    needText: "Write your request or upload a prescription first"
+    needText: "Write your request or upload a prescription first",
+    fixTitle: "✏️ A few details are missing",
+    fixDesc: "Fill in every box below. Donors and Blood Warriors need all of these to act on your request.",
+    fixDescVol: "Fill in the missing details (ask the family if needed), or copy the follow-up message for WhatsApp.",
+    fixBg: "Blood group needed", fixUnits: "How many units", fixHospital: "Hospital name",
+    fixCity: "City / district of the hospital", fixPhone: "Contact mobile number (10 digits)",
+    fixDate: "Needed by (date)", fixPick: "Choose…",
+    fixSubmit: "✓ Update my request", fixChecking: "Checking…",
+    fixDone: "Details added. Please check and send your request.",
+    errBg: "Choose the blood group.", errUnits: "Enter the number of units (1 to 20).",
+    errHospital: "Enter the hospital name.", errCity: "Enter the city or district.",
+    errPhone: "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.",
+    errDate: "Choose today or a later date.", errFix: "Please correct the highlighted boxes.",
+    alerted: "🔔 We alerted {n} registered {g} donor(s) in {c} and the Blood Warriors team. They can accept or decline, and a volunteer will keep you updated.",
+    alertedNone: "🔔 No registered {g} donors in {c} yet. The Blood Warriors team has your request and will look for donors."
   },
   hi: {
     status: "स्थिति", stReady: "सभी ज़रूरी जानकारी मौजूद है। रक्तदाताओं के लिए तैयार।",
@@ -4364,7 +4711,21 @@ var TRIAGE_UI = {
     sent: "✓ अनुरोध भेजा गया",
     sentNote: "आपका अनुरोध नंबर {id} है। ब्लड वॉरियर्स का स्वयंसेवक आपको कॉल करेगा, और रक्तदाता अब ब्लड ग्रुप, अस्पताल और शहर देख सकते हैं (आपका नाम या फ़ोन नहीं)।",
     sendBlocked: "पहले अधूरी जानकारी जोड़ें, फिर भेजें।", analyzing: "जांच हो रही है…", saving: "भेजा जा रहा है…",
-    needText: "पहले अपना अनुरोध लिखें या पर्ची अपलोड करें"
+    needText: "पहले अपना अनुरोध लिखें या पर्ची अपलोड करें",
+    fixTitle: "✏️ कुछ जानकारी अधूरी है",
+    fixDesc: "नीचे हर खाना भरें। आपके अनुरोध पर काम करने के लिए रक्तदाताओं और ब्लड वॉरियर्स को यह सब चाहिए।",
+    fixDescVol: "अधूरी जानकारी भरें (ज़रूरत हो तो परिवार से पूछें), या व्हाट्सऐप के लिए फॉलो-अप संदेश कॉपी करें।",
+    fixBg: "कौन सा ब्लड ग्रुप चाहिए", fixUnits: "कितनी यूनिट", fixHospital: "अस्पताल का नाम",
+    fixCity: "अस्पताल का शहर / ज़िला", fixPhone: "संपर्क मोबाइल नंबर (10 अंक)",
+    fixDate: "कब तक चाहिए (तारीख)", fixPick: "चुनें…",
+    fixSubmit: "✓ मेरा अनुरोध अपडेट करें", fixChecking: "जांच हो रही है…",
+    fixDone: "जानकारी जुड़ गई। कृपया जांचें और अपना अनुरोध भेजें।",
+    errBg: "ब्लड ग्रुप चुनें।", errUnits: "यूनिट की संख्या लिखें (1 से 20)।",
+    errHospital: "अस्पताल का नाम लिखें।", errCity: "शहर या ज़िला लिखें।",
+    errPhone: "6, 7, 8 या 9 से शुरू होने वाला 10 अंकों का मोबाइल नंबर लिखें।",
+    errDate: "आज या आगे की तारीख चुनें।", errFix: "कृपया लाल रंग वाले खाने ठीक करें।",
+    alerted: "🔔 हमने {c} में {g} ब्लड ग्रुप वाले {n} पंजीकृत रक्तदाताओं और ब्लड वॉरियर्स टीम को सूचित किया है। वे स्वीकार या मना कर सकते हैं, और स्वयंसेवक आपको जानकारी देते रहेंगे।",
+    alertedNone: "🔔 {c} में अभी {g} ब्लड ग्रुप वाले कोई पंजीकृत रक्तदाता नहीं हैं। ब्लड वॉरियर्स टीम को आपका अनुरोध मिल गया है और वे रक्तदाता खोजेंगे।"
   },
   te: {
     status: "స్థితి", stReady: "అవసరమైన వివరాలన్నీ ఉన్నాయి. దాతలకు సిద్ధం.",
@@ -4380,7 +4741,21 @@ var TRIAGE_UI = {
     sent: "✓ అభ్యర్థన పంపబడింది",
     sentNote: "మీ అభ్యర్థన సంఖ్య {id}. బ్లడ్ వారియర్స్ వాలంటీర్ మీకు కాల్ చేస్తారు, దాతలు ఇప్పుడు బ్లడ్ గ్రూప్, ఆసుపత్రి మరియు నగరాన్ని చూడగలరు (మీ పేరు లేదా ఫోన్ కాదు).",
     sendBlocked: "ముందుగా లేని వివరాలను జోడించి, తర్వాత పంపండి.", analyzing: "తనిఖీ చేస్తున్నాం…", saving: "పంపుతున్నాం…",
-    needText: "ముందుగా మీ అభ్యర్థనను రాయండి లేదా ప్రిస్క్రిప్షన్‌ను అప్‌లోడ్ చేయండి"
+    needText: "ముందుగా మీ అభ్యర్థనను రాయండి లేదా ప్రిస్క్రిప్షన్‌ను అప్‌లోడ్ చేయండి",
+    fixTitle: "✏️ కొన్ని వివరాలు లేవు",
+    fixDesc: "క్రింది ప్రతి పెట్టెను నింపండి. మీ అభ్యర్థనపై చర్య తీసుకోవడానికి దాతలకు మరియు బ్లడ్ వారియర్స్‌కు ఇవన్నీ అవసరం.",
+    fixDescVol: "లేని వివరాలను నింపండి (అవసరమైతే కుటుంబాన్ని అడగండి), లేదా వాట్సాప్ కోసం ఫాలో-అప్ సందేశాన్ని కాపీ చేయండి.",
+    fixBg: "ఏ బ్లడ్ గ్రూప్ కావాలి", fixUnits: "ఎన్ని యూనిట్లు", fixHospital: "ఆసుపత్రి పేరు",
+    fixCity: "ఆసుపత్రి ఉన్న నగరం / జిల్లా", fixPhone: "సంప్రదింపు మొబైల్ నంబర్ (10 అంకెలు)",
+    fixDate: "ఎప్పటిలోపు కావాలి (తేదీ)", fixPick: "ఎంచుకోండి…",
+    fixSubmit: "✓ నా అభ్యర్థనను నవీకరించండి", fixChecking: "తనిఖీ చేస్తున్నాం…",
+    fixDone: "వివరాలు జోడించబడ్డాయి. దయచేసి తనిఖీ చేసి మీ అభ్యర్థనను పంపండి.",
+    errBg: "బ్లడ్ గ్రూప్ ఎంచుకోండి.", errUnits: "యూనిట్ల సంఖ్యను రాయండి (1 నుండి 20).",
+    errHospital: "ఆసుపత్రి పేరు రాయండి.", errCity: "నగరం లేదా జిల్లా రాయండి.",
+    errPhone: "6, 7, 8 లేదా 9తో మొదలయ్యే 10 అంకెల మొబైల్ నంబర్ రాయండి.",
+    errDate: "ఈరోజు లేదా తర్వాతి తేదీని ఎంచుకోండి.", errFix: "దయచేసి ఎరుపు రంగులో ఉన్న పెట్టెలను సరిచేయండి.",
+    alerted: "🔔 {c}లో {g} గ్రూప్ ఉన్న {n} నమోదైన దాతలకు మరియు బ్లడ్ వారియర్స్ బృందానికి సమాచారం పంపాం. వారు అంగీకరించవచ్చు లేదా తిరస్కరించవచ్చు; వాలంటీర్ మీకు తెలియజేస్తారు.",
+    alertedNone: "🔔 {c}లో ఇంకా {g} గ్రూప్ నమోదైన దాతలు లేరు. బ్లడ్ వారియర్స్ బృందానికి మీ అభ్యర్థన అందింది, వారు దాతలను వెతుకుతారు."
   }
 };
 function TUI() { return TRIAGE_UI[langCode] || TRIAGE_UI.en; }
@@ -4397,7 +4772,7 @@ var TRIAGE_PATIENT_COPY = {
     cTxtLabel: "Your request: who needs blood, which group, how many units, hospital, by when, and your phone number",
     cFileLabel: "Or upload the doctor's prescription or requisition slip",
     btnCUploadText: "Choose file", btnCRemoveFileText: "Remove file",
-    cFileHint: "A file is used instead of the typed message. Handwriting and Hindi/Telugu are supported.",
+    cFileHint: "A file is used instead of the typed message. Handwriting, English, Hindi and Telugu are supported.",
     cCardLangLabel: "Language of the donor message",
     cAnalyze: "🔍 Check my request",
     cPrivacyNote: "🔒 Your name and phone go only to Blood Warriors volunteers. Donors see the blood group, hospital and city — not your contact details.",
@@ -4412,7 +4787,7 @@ var TRIAGE_PATIENT_COPY = {
     cTxtLabel: "आपका अनुरोध: किसे रक्त चाहिए, कौन सा ग्रुप, कितनी यूनिट, अस्पताल, कब तक, और आपका फ़ोन नंबर",
     cFileLabel: "या डॉक्टर की पर्ची / रिक्विज़िशन स्लिप अपलोड करें",
     btnCUploadText: "फ़ाइल चुनें", btnCRemoveFileText: "फ़ाइल हटाएं",
-    cFileHint: "फ़ाइल होने पर लिखे संदेश की जगह उसका उपयोग होता है। हस्तलिपि और हिंदी/तेलुगु समर्थित हैं।",
+    cFileHint: "फ़ाइल होने पर लिखे संदेश की जगह उसका उपयोग होता है। हस्तलिपि, अंग्रेज़ी, हिंदी और तेलुगु समर्थित हैं।",
     cCardLangLabel: "रक्तदाताओं के संदेश की भाषा",
     cAnalyze: "🔍 मेरा अनुरोध जांचें",
     cPrivacyNote: "🔒 आपका नाम और फ़ोन केवल ब्लड वॉरियर्स स्वयंसेवकों तक जाता है। रक्तदाता ब्लड ग्रुप, अस्पताल और शहर देखते हैं — आपकी संपर्क जानकारी नहीं।",
@@ -4427,7 +4802,7 @@ var TRIAGE_PATIENT_COPY = {
     cTxtLabel: "మీ అభ్యర్థన: ఎవరికి రక్తం కావాలి, ఏ గ్రూప్, ఎన్ని యూనిట్లు, ఆసుపత్రి, ఎప్పటిలోపు, మీ ఫోన్ నంబర్",
     cFileLabel: "లేదా డాక్టర్ ప్రిస్క్రిప్షన్ / రిక్విజిషన్ స్లిప్‌ను అప్‌లోడ్ చేయండి",
     btnCUploadText: "ఫైల్ ఎంచుకోండి", btnCRemoveFileText: "ఫైల్ తొలగించండి",
-    cFileHint: "ఫైల్ ఉంటే టైప్ చేసిన సందేశానికి బదులు దాన్ని ఉపయోగిస్తాం. చేతిరాత మరియు హిందీ/తెలుగు సపోర్ట్ ఉంది.",
+    cFileHint: "ఫైల్ ఉంటే టైప్ చేసిన సందేశానికి బదులు దాన్ని ఉపయోగిస్తాం. చేతిరాత, ఇంగ్లీష్, హిందీ మరియు తెలుగు సపోర్ట్ ఉంది.",
     cCardLangLabel: "దాతల సందేశం భాష",
     cAnalyze: "🔍 నా అభ్యర్థనను తనిఖీ చేయండి",
     cPrivacyNote: "🔒 మీ పేరు మరియు ఫోన్ బ్లడ్ వారియర్స్ వాలంటీర్లకు మాత్రమే వెళ్తాయి. దాతలు బ్లడ్ గ్రూప్, ఆసుపత్రి మరియు నగరాన్ని మాత్రమే చూస్తారు — మీ సంప్రదింపు వివరాలను కాదు.",
@@ -4435,6 +4810,39 @@ var TRIAGE_PATIENT_COPY = {
   }
 };
 var triageVolunteerCopy = null;
+// Volunteer wording in Hindi and Telugu (English is the screen's own HTML)
+var TRIAGE_VOLUNTEER_COPY = {
+  hi: {
+    coordBrandTag: "ब्लड वॉरियर्स • स्वयंसेवक डेस्क",
+    coordBrandSub: "रक्त अनुरोध की जांच और एक्शन कार्ड",
+    coordTriagePill: "ट्राइएज",
+    cTriageHeading: "रक्त अनुरोध की जांच करें",
+    cTriageSub: "व्हाट्सऐप संदेश, पर्ची या स्क्रीनशॉट से पूरा अनुरोध, फॉलो-अप प्रश्न और रक्तदाताओं के लिए संदेश बनाएं।",
+    cTxtLabel: "संदेश पेस्ट करें (व्हाट्सऐप / SMS / सोशल पोस्ट)",
+    cFileLabel: "या पर्ची, रिक्विज़िशन स्लिप या स्क्रीनशॉट अपलोड करें",
+    btnCUploadText: "फ़ाइल चुनें", btnCRemoveFileText: "फ़ाइल हटाएं",
+    cFileHint: "फ़ाइल होने पर पेस्ट किए संदेश की जगह उसका उपयोग होता है। हस्तलिपि, अंग्रेज़ी, हिंदी और तेलुगु समर्थित हैं।",
+    cCardLangLabel: "एक्शन कार्ड की भाषा",
+    cAnalyze: "🚀 जांचें और एक्शन कार्ड बनाएं",
+    cPrivacyNote: "🔒 इन स्क्रीन पर मरीज़ों के नाम और फ़ोन नंबर दिखते हैं। इन्हें केवल ब्लड वॉरियर्स के सत्यापित स्वयंसेवकों के साथ साझा करें।",
+    placeholder: "जैसे: तुरंत! रेनबो अस्पताल हैदराबाद में 8 साल के थैलेसीमिया बच्चे के लिए 2 यूनिट B+ रक्त चाहिए। आज तक। संपर्क: 9876543210 (रमेश)"
+  },
+  te: {
+    coordBrandTag: "బ్లడ్ వారియర్స్ • వాలంటీర్ డెస్క్",
+    coordBrandSub: "రక్త అభ్యర్థనల తనిఖీ & యాక్షన్ కార్డులు",
+    coordTriagePill: "ట్రయేజ్",
+    cTriageHeading: "రక్త అభ్యర్థనను తనిఖీ చేయండి",
+    cTriageSub: "వాట్సాప్ సందేశం, ప్రిస్క్రిప్షన్ లేదా స్క్రీన్‌షాట్ నుండి పూర్తి అభ్యర్థన, ఫాలో-అప్ ప్రశ్నలు మరియు దాతల సందేశాన్ని తయారు చేయండి.",
+    cTxtLabel: "సందేశాన్ని పేస్ట్ చేయండి (వాట్సాప్ / SMS / సోషల్ పోస్ట్)",
+    cFileLabel: "లేదా ప్రిస్క్రిప్షన్, రిక్విజిషన్ స్లిప్ లేదా స్క్రీన్‌షాట్ అప్‌లోడ్ చేయండి",
+    btnCUploadText: "ఫైల్ ఎంచుకోండి", btnCRemoveFileText: "ఫైల్ తొలగించండి",
+    cFileHint: "ఫైల్ ఉంటే పేస్ట్ చేసిన సందేశానికి బదులు దాన్ని ఉపయోగిస్తాం. చేతిరాత, ఇంగ్లీష్, హిందీ మరియు తెలుగు సపోర్ట్ ఉంది.",
+    cCardLangLabel: "యాక్షన్ కార్డ్ భాష",
+    cAnalyze: "🚀 తనిఖీ చేసి యాక్షన్ కార్డ్ తయారు చేయండి",
+    cPrivacyNote: "🔒 ఈ స్క్రీన్లలో రోగుల పేర్లు, ఫోన్ నంబర్లు కనిపిస్తాయి. వీటిని ధృవీకరించిన బ్లడ్ వారియర్స్ వాలంటీర్లతో మాత్రమే పంచుకోండి.",
+    placeholder: "ఉదా: అత్యవసరం! రెయిన్‌బో హాస్పిటల్ హైదరాబాద్‌లో 8 ఏళ్ల థలసేమియా బిడ్డకు 2 యూనిట్ల B+ రక్తం కావాలి. ఈరోజే. సంప్రదించండి: 9876543210 (రమేష్)"
+  }
+};
 
 function applyTriageCopy() {
   var keys = Object.keys(TRIAGE_PATIENT_COPY.en);
@@ -4444,7 +4852,8 @@ function applyTriageCopy() {
       triageVolunteerCopy[k] = k === "placeholder" ? $("#cTxt").placeholder : $("#" + k).innerHTML;
     });
   }
-  var copy = role === "patient" ? (TRIAGE_PATIENT_COPY[langCode] || TRIAGE_PATIENT_COPY.en) : triageVolunteerCopy;
+  var copy = role === "patient" ? (TRIAGE_PATIENT_COPY[langCode] || TRIAGE_PATIENT_COPY.en)
+    : (TRIAGE_VOLUNTEER_COPY[langCode] || triageVolunteerCopy);
   keys.forEach(function(k) {
     if (k === "placeholder") $("#cTxt").placeholder = copy[k];
     else $("#" + k).innerHTML = copy[k];
@@ -4484,7 +4893,7 @@ function renderTriage() {
   if (triage.saved_to_csv) {
     saveArea = isPatient ? '<span class="pill g">' + esc(u.sent) + "</span>"
       : '<span class="pill g">' + esc(u.savedAs) + " " + esc(triage.assigned_request_id) + "</span>";
-  } else if (isPatient && !v.is_complete) {
+  } else if (isPatient && (!v.is_complete || !f.city_district)) {
     saveArea = '<button class="chip" id="cSave" disabled title="' + esc(u.sendBlocked) + '">' + esc(u.send) + "</button>";
   } else {
     saveArea = '<button class="chip" id="cSave">' + esc(isPatient ? u.send : u.save) + "</button>";
@@ -4500,16 +4909,15 @@ function renderTriage() {
     "</div>" +
     (isPatient && triage.saved_to_csv ?
       '<div class="note g">' + esc(u.sentNote.replace("{id}", triage.assigned_request_id)) + "</div>" : "") +
+    (triage.saved_to_csv && triage.notified_donors !== undefined ?
+      '<div class="note' + (triage.notified_donors ? " g" : " warn") + '">' +
+        esc((triage.notified_donors ? u.alerted : u.alertedNone)
+          .replace("{n}", triage.notified_donors)
+          .replace("{g}", f.blood_group_required || "")
+          .replace("{c}", f.city_district || "")) + "</div>" : "") +
     (isPatient && !triage.saved_to_csv && !v.is_complete ? '<p class="rec-meta">' + esc(u.sendBlocked) + "</p>" : "") +
 
-    (v.missing_fields.length || v.follow_up_questions.length ?
-      '<div class="card" style="border:2px solid #b45309">' +
-        '<b class="h" style="font-size:15px">' + esc(isPatient ? u.followPat : u.followVol) + "</b>" +
-        '<ul style="padding-left:20px;margin:8px 0;font-size:14px">' +
-          v.follow_up_questions.map(function(q) { return "<li>" + esc(q) + "</li>"; }).join("") +
-        "</ul>" +
-        (isPatient ? "" : '<button class="chip" id="cCopyFollowup">' + esc(u.copyFollow) + "</button>") +
-      "</div>" : "") +
+    (!triage.saved_to_csv ? fixFormHtml(f, v, isPatient) : "") +
 
     '<div class="card">' +
       '<b class="h" style="font-size:15px;display:block;margin-bottom:10px">' + esc(u.extracted) + "</b>" +
@@ -4533,6 +4941,117 @@ function renderTriage() {
     "</div>";
 }
 
+// Missing or unclear details become a form: one proper input per field, all required and
+// checked before the request is checked again (POST /api/blood-requests/check)
+function fixFieldsNeeded(f, v) {
+  var miss = v.missing_fields.join("|"), amb = v.ambiguous_fields.join("|").toLowerCase();
+  var need = [];
+  if (/Blood Group/.test(miss) || amb.indexOf("blood group") > -1) need.push("bg");
+  if (/Units Required/.test(miss)) need.push("units");
+  if (/Hospital/.test(miss)) need.push("hospital");
+  if (!f.city_district) need.push("city");               // donors are alerted by city
+  if (/Contact Details/.test(miss) || amb.indexOf("contact number") > -1) need.push("phone");
+  if (/Required Date/.test(miss) || amb.indexOf("required date") > -1) need.push("date");
+  return need;
+}
+
+function todayIso() {
+  var d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+function fixFormHtml(f, v, isPatient) {
+  var need = fixFieldsNeeded(f, v), u = TUI();
+  if (!need.length) return "";
+  var session = authSession();
+  var phoneGuess = f.attendant_contact || (isPatient && session && session.user.phone) || "";
+  var groups = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+  function box(id, label, input) {
+    return '<div><label class="lbl" for="fx_' + id + '">' + esc(label) + ' <span style="color:var(--cri)">*</span></label>' +
+      input + '<small class="fx-err" id="fx_' + id + '_err" style="color:var(--cri);display:block"></small></div>';
+  }
+  var inputs = {
+    bg: box("bg", u.fixBg, '<select class="inp" id="fx_bg" required><option value="">' + esc(u.fixPick) + "</option>" +
+      groups.map(function(g) { return "<option" + (g === f.blood_group_required ? " selected" : "") + ">" + g + "</option>"; }).join("") + "</select>"),
+    units: box("units", u.fixUnits, '<input class="inp" id="fx_units" type="number" inputmode="numeric" min="1" max="20" step="1" required value="' +
+      esc(f.units_required || "") + '">'),
+    hospital: box("hospital", u.fixHospital, '<input class="inp" id="fx_hospital" maxlength="120" required value="' + esc(f.hospital_name || "") + '">'),
+    city: box("city", u.fixCity, '<input class="inp" id="fx_city" maxlength="80" autocomplete="address-level2" required value="' + esc(f.city_district || "") + '">'),
+    phone: box("phone", u.fixPhone, '<input class="inp" id="fx_phone" type="tel" inputmode="tel" maxlength="16" required value="' + esc(phoneGuess) + '">'),
+    date: box("date", u.fixDate, '<input class="inp" id="fx_date" type="date" min="' + todayIso() + '" required value="' +
+      esc(/^\d{4}-\d{2}-\d{2}$/.test(f.required_by_date || "") ? f.required_by_date : "") + '">')
+  };
+  return '<form class="card" id="cFixForm" novalidate style="border:2px solid #b45309">' +
+      '<b class="h" style="font-size:16px">' + esc(u.fixTitle) + "</b>" +
+      '<p class="rec-meta">' + esc(isPatient ? u.fixDesc : u.fixDescVol) + "</p>" +
+      '<div class="field-grid">' + need.map(function(k) { return inputs[k]; }).join("") + "</div>" +
+      '<p class="rec-meta" id="fx_msg" role="alert" style="color:var(--cri)"></p>' +
+      '<button class="cta" type="submit" id="cFixSubmit">' + esc(u.fixSubmit) + "</button>" +
+      (isPatient ? "" : '<button class="chip" type="button" id="cCopyFollowup" style="margin-top:8px">' + esc(u.copyFollow) + "</button>") +
+    "</form>";
+}
+
+// Returns { fields } when every box is valid, otherwise marks the bad boxes and returns null
+function readFixForm() {
+  var u = TUI(), values = {}, firstBad = null;
+  function check(id, ok, msg, apply) {
+    var el = $("#fx_" + id);
+    if (!el) return;
+    var good = ok(el.value.trim());
+    el.setAttribute("aria-invalid", String(!good));
+    el.style.borderColor = good ? "" : "var(--cri)";
+    $("#fx_" + id + "_err").textContent = good ? "" : msg;
+    if (good) apply(el.value.trim());
+    else if (!firstBad) firstBad = el;
+  }
+  check("bg", function(x) { return /^(A|B|AB|O)[+-]$/.test(x); }, u.errBg, function(x) { values.blood_group_required = x; });
+  check("units", function(x) { return /^\d+$/.test(x) && +x >= 1 && +x <= 20; }, u.errUnits, function(x) { values.units_required = +x; });
+  check("hospital", function(x) { return x.length >= 3; }, u.errHospital, function(x) { values.hospital_name = x; });
+  check("city", function(x) { return x.length >= 2; }, u.errCity, function(x) { values.city_district = x; });
+  check("phone", function(x) {
+    var d = x.replace(/\D/g, "");
+    if (d.length > 10 && d.indexOf("91") === 0) d = d.slice(d.length - 10);
+    return /^[6-9]\d{9}$/.test(d);
+  }, u.errPhone, function(x) { values.attendant_contact = x.replace(/\D/g, "").slice(-10); });
+  check("date", function(x) { return /^\d{4}-\d{2}-\d{2}$/.test(x) && x >= todayIso(); }, u.errDate,
+    function(x) { values.required_by_date = x; });
+  if (firstBad) {
+    $("#fx_msg").textContent = u.errFix;
+    firstBad.focus();
+    return null;
+  }
+  return values;
+}
+
+function submitFixForm(e) {
+  e.preventDefault();
+  if (!triage) return;
+  var values = readFixForm();
+  if (!values) return;
+  var u = TUI(), btn = $("#cFixSubmit"), roleAt = role;
+  var fields = Object.assign({}, triage.extracted_fields, values);
+  var lang = (triage.action_card && triage.action_card.language) || $("#cCardLang").value;
+  btn.disabled = true;
+  btn.textContent = u.fixChecking;
+  postJSON("/api/blood-requests/check", { fields: fields, preferred_language: lang }).then(function(data) {
+    if (role !== roleAt || !triage) return;
+    triage.extracted_fields = data.extracted_fields;
+    triage.validation = data.validation;
+    triage.action_card = data.action_card;
+    renderTriage();
+    if (data.validation.is_complete) {
+      toast(u.fixDone);
+      $("#cResult").scrollIntoView({ behavior: "smooth", block: "start" });
+    } else if ($("#fx_msg")) {
+      $("#fx_msg").textContent = u.errFix;
+    }
+  }).catch(function(err) {
+    toast(err.message);
+    btn.disabled = false;
+    btn.textContent = u.fixSubmit;
+  });
+}
+
 function analyzeRequest(btn) {
   var text = $("#cTxt").value.trim();
   if (!text && !triageFile) {
@@ -4540,21 +5059,15 @@ function analyzeRequest(btn) {
     return;
   }
   var cardLang = $("#cCardLang").value;
-  // The login token goes only with a ticked "use my account details": it fills the gaps
-  var mine = account && $("#cUseAccount").checked ? authHeaders() : {};
   var request;
   if (triageFile) {
     var form = new FormData();
     form.append("file", triageFile);
     form.append("preferred_language", cardLang);
     form.append("auto_save_if_complete", "false");
-    request = api("/api/blood-requests/process-file", { method: "POST", body: form, headers: mine });
+    request = api("/api/blood-requests/process-file", { method: "POST", body: form });
   } else {
-    request = api("/api/blood-requests/process-text", {
-      method: "POST",
-      headers: Object.assign({ "Content-Type": "application/json" }, mine),
-      body: JSON.stringify({ text: text, preferred_language: cardLang, auto_save_if_complete: false })
-    });
+    request = postJSON("/api/blood-requests/process-text", { text: text, preferred_language: cardLang, auto_save_if_complete: false });
   }
 
   var label = btn.textContent, roleAt = role;
@@ -4577,12 +5090,16 @@ function analyzeRequest(btn) {
 
 function saveTriage(btn) {
   if (!triage || triage.saved_to_csv) return;
-  if (role === "patient" && !triage.validation.is_complete) { toast(TUI().sendBlocked); return; }
+  if (role === "patient" && (!triage.validation.is_complete || !triage.extracted_fields.city_district)) {
+    toast(TUI().sendBlocked);
+    return;
+  }
   btn.disabled = true;
   btn.textContent = TUI().saving;
   postJSON("/api/blood-requests/save", { fields: triage.extracted_fields }).then(function(data) {
     triage.saved_to_csv = true;
     triage.assigned_request_id = data.request_id;
+    triage.notified_donors = data.notified_donors;
     // The card was made with a provisional ID; rebuild it with the saved one
     return postJSON("/api/blood-requests/action-card", {
       request_id: data.request_id,
@@ -4592,7 +5109,8 @@ function saveTriage(btn) {
       triage.action_card.request_id = data.request_id;
     }).then(function() {
       renderTriage();
-      toast(data.message);
+      toast((role === "patient" ? TUI().sent : TUI().savedAs) + " " + data.request_id);
+      loadMyRequests(true); // the new request shows up under "My blood requests"
     });
   }).catch(function(err) {
     toast(err.message);
@@ -4605,19 +5123,25 @@ var recordsTimer = null;
 var recordsSeq = 0;
 
 // Full records with names and contacts (GET /api/blood-requests/records)
-function loadRecords() {
+function loadRecords(silent) {
   var params = new URLSearchParams({ limit: "200" });
   if ($("#cBg").value) params.set("blood_group", $("#cBg").value);
   if ($("#cUrg").value) params.set("urgency", $("#cUrg").value);
   if ($("#cCity").value.trim()) params.set("city", $("#cCity").value.trim());
+  if ($("#cStatus").value) params.set("status", $("#cStatus").value);
 
   var seq = ++recordsSeq;
-  $("#cRecords").innerHTML = '<p style="color:var(--mut)">Loading records…</p>';
+  // A background refresh keeps the list (and which donor lists are open) in place
+  var openAlerts = $$("#cRecords details[open][data-alerts]").map(function(d) { return d.dataset.alerts; });
+  var x = XUI();
+  if (silent !== true) $("#cRecords").innerHTML = '<p style="color:var(--mut)" data-loading>' + esc(x.dbLoading) + "</p>";
   api("/api/blood-requests/records?" + params.toString()).then(function(data) {
     if (seq !== recordsSeq) return;
-    $("#cCount").textContent = "Showing " + data.count + " request(s), newest first";
+    var fresh = data.requests.filter(function(r) { return r.Is_New; }).length;
+    $("#cCount").textContent = fill(x.dbShowing, { n: data.count }) +
+      (fresh ? fill(x.dbNewToday, { n: fresh }) : "");
     if (!data.requests.length) {
-      $("#cRecords").innerHTML = '<div class="card" style="text-align:center;color:var(--mut)">No requests match these filters.</div>';
+      $("#cRecords").innerHTML = '<div class="card" style="text-align:center;color:var(--mut)">' + esc(x.dbNone) + "</div>";
       return;
     }
     $("#cRecords").innerHTML = data.requests.map(function(r) {
@@ -4626,42 +5150,687 @@ function loadRecords() {
       return '<div class="req-card">' +
         '<div class="req-header">' +
           '<span class="req-group">' + esc(r.Blood_Group_Required) + "</span>" +
-          '<span class="pill ' + style[0] + '">' + style[1] + "</span>" +
+          '<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
+            (r.Is_New ? '<span class="pill cri">' + esc(x.dbNew) + "</span>" : "") +
+            '<span class="pill ' + (REQUEST_STATUS_PILL[r.Status] || "") + '">' + esc(statusLabel(r.Status || "New")) + "</span>" +
+            '<span class="pill ' + style[0] + '">' + style[1] + "</span>" +
+          "</span>" +
         "</div>" +
         '<b style="font-size:16px">' + esc(r.Patient_First_Name) + " " + esc(r.Patient_Last_Name) +
           (r.Age ? " (" + esc(r.Age) + "y)" : "") + "</b> " +
           '<small style="color:var(--mut);font-family:monospace">' + esc(r.Request_ID) + "</small>" +
         '<p class="rec-meta">🏥 ' + esc(r.Hospital_Name) + ", " + esc(r.City_District) + (r.State ? ", " + esc(r.State) : "") + "</p>" +
-        '<p class="rec-meta">🩸 ' + esc(r.Units_Required) + " unit(s) • " + esc(r.Component_Required) +
+        '<p class="rec-meta">🩸 ' + esc(r.Units_Required) + " " + esc(x.dbUnits) + " • " + esc(r.Component_Required) +
           (r.Diagnosis_Reason ? " • " + esc(r.Diagnosis_Reason) : "") +
           (r.Required_By_Date ? " • ⏰ " + esc(r.Required_By_Date) : "") + "</p>" +
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px">' +
           (phone ? '<a class="chip" href="tel:' + esc(phone) + '" style="text-decoration:none">📞 ' + esc(r.Attendant_Name || "") + " " + esc(r.Attendant_Contact) + "</a>" : "<span></span>") +
-          '<button class="chip" data-crec="' + esc(r.Request_ID) + '" style="background:var(--mar);color:#fff">Action Card →</button>' +
+          '<button class="chip" data-crec="' + esc(r.Request_ID) + '" style="background:var(--mar);color:#fff">' + esc(x.dbActionCard) + "</button>" +
         "</div>" +
         acceptedDonorsHtml(r) +
+        donorAlertsHtml(r, openAlerts.indexOf(r.Request_ID) > -1) +
       "</div>";
     }).join("");
   }).catch(function(err) {
     if (seq !== recordsSeq) return;
+    if (silent === true) return; // background refresh: keep what is on screen
     if (err.status === 401 && askVolunteerCode()) return loadRecords();
     $("#cRecords").innerHTML = '<div class="card" style="text-align:center;color:var(--mut)">' + esc(err.message) + "</div>";
   });
 }
 
+// Fixed labels on the volunteer database screen and the volunteer nav, in the page's language
+function applyDbCopy() {
+  var x = XUI();
+  var set = function(id, text) { var el = document.getElementById(id); if (el) el.textContent = text; };
+  set("cDbHeading", x.dbHeading);
+  set("backToTriage", x.dbBack);
+  set("cBgLabel", x.dbBg);
+  set("cUrgLabel", x.dbUrg);
+  set("cCityLabel", x.dbCity);
+  set("cStatusLabel", x.dbStatus);
+  set("navCoordTriageText", x.navTriage);
+  set("navCoordDbText", x.navDatabase);
+  set("navCoordDonateText", x.navDonate);
+  $("#cCity").placeholder = x.dbCityPh;
+  $$("#s-cdb option[data-dball]").forEach(function(o) { o.textContent = x.dbAll; });
+  $$("#cUrg option[value]").forEach(function(o) {
+    if (o.value) o.textContent = x[{ Critical: "urgCritical", High: "urgHigh", Normal: "urgNormal" }[o.value]];
+  });
+  $$("#cStatus option[value]").forEach(function(o) { if (o.value) o.textContent = statusLabel(o.value); });
+}
+
+var REQUEST_STATUS_PILL = {
+  "New": "", "Donors notified": "", "No donors found": "cri",
+  "Donor accepted": "g", "Fulfilled": "g", "Closed": ""
+};
+var DONOR_REPLY = {
+  pending: ["", "replyPending"], accepted: ["g", "replyAccepted"], declined: ["cri", "replyDeclined"]
+};
+
+// Only wa.me links (built by the server) are shown as WhatsApp links
+function safeWhatsApp(url) {
+  return /^https:\/\/wa\.me\//.test(String(url || "")) ? url : "";
+}
+
+// Donors alerted for this request and their replies, with status controls (volunteers only)
+function donorAlertsHtml(r, open) {
+  var x = XUI();
+  var n = r.Notifications || { notified: 0, accepted: 0, declined: 0, pending: 0, donors: [] };
+  var closed = r.Status === "Fulfilled" || r.Status === "Closed";
+  var last = (r.Status_History || []).slice(-1)[0];
+  var summary = n.notified
+    ? esc(fill(x.dbAlerted, { n: n.notified, c: r.City_District, a: n.accepted, d: n.declined, p: n.pending }))
+    : esc(fill(x.dbNoneAlerted, { g: r.Blood_Group_Required, c: r.City_District || x.dbThisCity }));
+
+  var rows = (n.donors || []).map(function(d) {
+    var reply = DONOR_REPLY[d.status] || DONOR_REPLY.pending;
+    var tel = String(d.phone || "").replace(/[^\d+]/g, "");
+    var wa = safeWhatsApp(d.whatsapp);
+    return "<tr>" +
+      "<td><b>" + esc(d.name) + "</b><br><small style=\"color:var(--mut)\">" +
+        esc(d.source === "account" ? x.dbAppAccount : x.dbRegistry) +
+        (d.eligible_hint === false ? esc(x.dbRecent) : "") + "</small></td>" +
+      '<td><span class="pill ' + reply[0] + '">' + esc(x[reply[1]]) + "</span>" +
+        (d.note ? '<br><small>' + esc(d.note) + "</small>" : "") + "</td>" +
+      '<td style="white-space:nowrap">' +
+        (tel ? '<a class="chip" href="tel:' + esc(tel) + '" style="text-decoration:none" aria-label="' + esc(fill(x.dbCall, { name: d.name })) + '">📞</a> ' : "") +
+        (wa ? '<a class="chip" href="' + esc(wa) + '" target="_blank" rel="noopener" style="text-decoration:none" aria-label="' + esc(fill(x.dbWhatsApp, { name: d.name })) + '">💬</a>' : "") +
+      "</td></tr>";
+  }).join("");
+
+  return '<details class="note" style="margin:10px 0 0" data-alerts="' + esc(r.Request_ID) + '"' + (open ? " open" : "") + ">" +
+      '<summary style="cursor:pointer;font-weight:700">' + summary + "</summary>" +
+      (rows ? '<div class="alert-wrap"><table class="alert-donors"><tbody>' + rows + "</tbody></table></div>" : "") +
+      (last ? '<p class="rec-meta">' + esc(x.dbLastUpdate) + " " + esc(statusLabel(last.Status)) + (last.Note ? " — " + esc(last.Note) : "") +
+        " (" + esc(String(last.Updated_At || "").replace("T", " ")) + ")</p>" : "") +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
+        (closed
+          ? '<button class="chip" data-cstatus="Open" data-req="' + esc(r.Request_ID) + '">' + esc(x.dbReopen) + "</button>"
+          : '<button class="chip" data-cnotify="' + esc(r.Request_ID) + '">' + esc(x.dbNotify) + "</button>" +
+            '<button class="chip" data-cstatus="Fulfilled" data-req="' + esc(r.Request_ID) + '">' + esc(x.dbMarkFulfilled) + "</button>" +
+            '<button class="chip" data-cstatus="Closed" data-req="' + esc(r.Request_ID) + '">' + esc(x.dbClose) + "</button>") +
+      "</div>" +
+    "</details>";
+}
+
+function setRequestStatus(requestId, status, btn) {
+  var note = "";
+  if (status !== "Open") {
+    note = window.prompt(fill(XUI().dbNotePrompt, { id: requestId }), "");
+    if (note === null) return; // cancelled
+  }
+  btn.disabled = true;
+  postJSON("/api/blood-requests/" + encodeURIComponent(requestId) + "/status", { status: status, note: note }).then(function(data) {
+    toast(requestId + ": " + statusLabel(data.status));
+    loadRecords(true);
+  }).catch(function(err) {
+    btn.disabled = false;
+    if (err.status === 401 && askVolunteerCode()) return setRequestStatus(requestId, status, btn);
+    toast(err.message);
+  });
+}
+
+function renotifyDonors(requestId, btn) {
+  btn.disabled = true;
+  postJSON("/api/blood-requests/" + encodeURIComponent(requestId) + "/notify", {}).then(function(data) {
+    toast(data.new ? fill(XUI().dbMoreAlerted, { n: data.new }) : fill(XUI().dbAllAlerted, { n: data.notified }));
+    loadRecords(true);
+  }).catch(function(err) {
+    btn.disabled = false;
+    if (err.status === 401 && askVolunteerCode()) return renotifyDonors(requestId, btn);
+    toast(err.message);
+  });
+}
+
 // Donors (and volunteers) who accepted this request — volunteers only
 function acceptedDonorsHtml(r) {
-  var list = r.Accepted_Donors || [];
-  if (!list.length) return '<p class="rec-meta" style="margin-top:8px">✋ No donors have accepted yet.</p>';
+  var list = r.Accepted_Donors || [], x = XUI();
+  if (!list.length) return '<p class="rec-meta" style="margin-top:8px">' + esc(x.dbNoAccepted) + "</p>";
   return '<div class="note g" style="margin:10px 0 0">' +
-    "<b>✋ " + list.length + " of " + esc(r.Units_Required) + " donor(s) accepted</b>" +
+    "<b>" + esc(fill(x.dbAccepted, { n: list.length, u: r.Units_Required })) + "</b>" +
     '<ul style="padding-left:18px;margin:6px 0 0;font-size:14px">' +
     list.map(function(d) {
       var tel = String(d.phone || "").replace(/[^\d+]/g, "");
-      return "<li>" + esc(d.name) + " (" + esc(d.blood_group) + (d.role === "coordinator" ? ", volunteer" : "") + ") — " +
+      return "<li>" + esc(d.name) + " (" + esc(d.blood_group) + (d.role === "coordinator" ? esc(x.dbVolunteer) : "") + ") — " +
         '<a href="tel:' + esc(tel) + '" style="color:var(--teal)">' + esc(d.phone) + "</a>" +
         (d.note ? " · " + esc(d.note) : "") + "</li>";
     }).join("") + "</ul></div>";
+}
+
+/* =========================================================================
+   DONOR ACCOUNT + INBOX
+   Signed-in donors get every blood request for their blood group in their city
+   (GET /api/donor/notifications) and accept or decline it.
+   ========================================================================= */
+var INBOX_UI = {
+  en: {
+    title: "🔔 Blood requests for you",
+    signedOutDesc: "Sign in to get blood requests for your blood group in your city, and reply in one tap.",
+    signIn: "Sign in", createAccount: "Create donor account", signOut: "Sign out",
+    hello: "Hi {name} • {g} • {c}",
+    empty: "No requests for {g} in {c} right now. We will show them here as soon as a patient nearby needs you.",
+    loading: "Checking for requests…",
+    accept: "✋ I can donate", decline: "Not this time", acceptAfterAll: "✋ I can donate after all",
+    accepted: "✓ You accepted — Blood Warriors will call you", declined: "You declined",
+    pending: "Waiting for your reply", closed: "Request closed", expired: "Date passed",
+    neededBy: "Needed by", units: "unit(s)",
+    declineNote: "Optional: tell Blood Warriors why (e.g. travelling, donated recently)",
+    notDonor: "This is a patient account. Blood requests are sent to donor accounts.",
+    authTitleLogin: "Sign in as a donor", authTitleRegister: "Create a donor account",
+    tabLogin: "Sign in", tabRegister: "Create account",
+    introLogin: "Use the email and password you registered with.",
+    introRegister: "We alert you when a patient in your city needs your blood group. Only Blood Warriors volunteers see your phone number.",
+    name: "Full name", phone: "Mobile number", group: "Blood group", groupPick: "Choose…",
+    city: "City / district", address: "Area / address", email: "Email", password: "Password (8+ characters)",
+    submitLogin: "Sign in", submitRegister: "Create account", sending: "Please wait…",
+    needAll: "Please fill in every field.", welcome: "Signed in. You will see blood requests for {g} in {c}.",
+    signedOut: "Signed out", newCount: "{n} new",
+    brandSub: "Thalassemia care, blood donors and volunteers",
+    welcomeLogin: "Welcome back", welcomeRegister: "Create your account",
+    introLogin: "Sign in to request blood, get blood requests near you, or open the volunteer tools.",
+    introRegister: "Your account tells us who you are, so you see the right tools. Only Blood Warriors volunteers see your phone number.",
+    iAm: "I am a…",
+    patOpt: "Patient or caregiver", patOptDesc: "Request blood, understand hospital notices and get support.",
+    donOpt: "Blood donor", donOptDesc: "Get blood requests for your group in your city, and check when you can donate.",
+    volNote: "🤝 Blood Warriors volunteers: sign in with the account Blood Warriors created for you.",
+    guestTitle: "Just looking for information?",
+    guestDesc: "Continue without an account to understand notices, ask questions, check donor eligibility and read guides. Requesting blood and blood requests need an account.",
+    guestPatient: "Patient information", guestDonor: "Donor information",
+    guest: "Guest",
+    signInNeeded: "Please sign in or create an account to use blood requests.",
+    volunteerOnly: "This needs a Blood Warriors volunteer account.",
+    signOutConfirm: "Sign out of {name}?",
+    welcomeBack: "Welcome, {name}",
+    profileTitle: "My profile", profPatient: "Patient / caregiver", profDonor: "Blood donor",
+    profVolunteer: "Blood Warriors volunteer", profAddress: "Area / address",
+    profPw: "Change password", profCurPw: "Current password", profNewPw: "New password (8+ characters)",
+    profSave: "Save changes", profSaved: "Your profile is updated.",
+    profNeedAll: "Please fill in name, phone, city and address.",
+    profNeedCur: "Enter your current password to set a new one.",
+    profCityNote: "Blood requests are matched to your blood group and city.",
+    profile: "My profile"
+  },
+  hi: {
+    title: "🔔 आपके लिए रक्त अनुरोध",
+    signedOutDesc: "साइन इन करें और अपने शहर में अपने ब्लड ग्रुप के रक्त अनुरोध पाएं, एक टैप में जवाब दें।",
+    signIn: "साइन इन", createAccount: "रक्तदाता खाता बनाएं", signOut: "साइन आउट",
+    hello: "नमस्ते {name} • {g} • {c}",
+    empty: "अभी {c} में {g} के लिए कोई अनुरोध नहीं है। पास के किसी मरीज़ को ज़रूरत होते ही यहां दिखेगा।",
+    loading: "अनुरोध देखे जा रहे हैं…",
+    accept: "✋ मैं रक्तदान कर सकता/सकती हूं", decline: "इस बार नहीं", acceptAfterAll: "✋ अब मैं रक्तदान कर सकता/सकती हूं",
+    accepted: "✓ आपने स्वीकार किया — ब्लड वॉरियर्स आपको कॉल करेगा", declined: "आपने मना किया",
+    pending: "आपके जवाब का इंतज़ार", closed: "अनुरोध बंद", expired: "तारीख निकल गई",
+    neededBy: "कब तक", units: "यूनिट",
+    declineNote: "वैकल्पिक: ब्लड वॉरियर्स को कारण बताएं (जैसे यात्रा, हाल में रक्तदान)",
+    notDonor: "यह मरीज़ का खाता है। रक्त अनुरोध रक्तदाता खातों को भेजे जाते हैं।",
+    authTitleLogin: "रक्तदाता के रूप में साइन इन करें", authTitleRegister: "रक्तदाता खाता बनाएं",
+    tabLogin: "साइन इन", tabRegister: "खाता बनाएं",
+    introLogin: "पंजीकरण वाला ईमेल और पासवर्ड डालें।",
+    introRegister: "आपके शहर में किसी मरीज़ को आपके ब्लड ग्रुप की ज़रूरत होने पर हम आपको सूचित करेंगे। आपका फ़ोन नंबर केवल ब्लड वॉरियर्स स्वयंसेवक देखते हैं।",
+    name: "पूरा नाम", phone: "मोबाइल नंबर", group: "ब्लड ग्रुप", groupPick: "चुनें…",
+    city: "शहर / ज़िला", address: "इलाका / पता", email: "ईमेल", password: "पासवर्ड (8+ अक्षर)",
+    submitLogin: "साइन इन", submitRegister: "खाता बनाएं", sending: "कृपया प्रतीक्षा करें…",
+    needAll: "कृपया सभी जानकारी भरें।", welcome: "साइन इन हो गया। आपको {c} में {g} के रक्त अनुरोध दिखेंगे।",
+    signedOut: "साइन आउट हो गया", newCount: "{n} नए",
+    brandSub: "थैलेसीमिया देखभाल, रक्तदाता और स्वयंसेवक",
+    welcomeLogin: "फिर से स्वागत है", welcomeRegister: "अपना खाता बनाएं",
+    introLogin: "रक्त का अनुरोध करने, पास के रक्त अनुरोध पाने या स्वयंसेवक टूल खोलने के लिए साइन इन करें।",
+    introRegister: "आपके खाते से हमें पता चलता है कि आप कौन हैं, ताकि आपको सही टूल दिखें। आपका फ़ोन नंबर केवल ब्लड वॉरियर्स स्वयंसेवक देखते हैं।",
+    iAm: "मैं हूं…",
+    patOpt: "मरीज़ या देखभाल करने वाला", patOptDesc: "रक्त का अनुरोध करें, अस्पताल की सूचनाएं समझें और मदद पाएं।",
+    donOpt: "रक्तदाता", donOptDesc: "अपने शहर में अपने ब्लड ग्रुप के रक्त अनुरोध पाएं, और जानें कि आप कब रक्तदान कर सकते हैं।",
+    volNote: "🤝 ब्लड वॉरियर्स स्वयंसेवक: ब्लड वॉरियर्स द्वारा बनाए गए खाते से साइन इन करें।",
+    guestTitle: "सिर्फ़ जानकारी चाहिए?",
+    guestDesc: "बिना खाते के सूचनाएं समझें, प्रश्न पूछें, रक्तदान की पात्रता जांचें और गाइड पढ़ें। रक्त का अनुरोध और रक्त अनुरोध देखने के लिए खाता चाहिए।",
+    guestPatient: "मरीज़ों के लिए जानकारी", guestDonor: "रक्तदाताओं के लिए जानकारी",
+    guest: "अतिथि",
+    signInNeeded: "रक्त अनुरोध के लिए कृपया साइन इन करें या खाता बनाएं।",
+    volunteerOnly: "इसके लिए ब्लड वॉरियर्स स्वयंसेवक खाता चाहिए।",
+    signOutConfirm: "{name} से साइन आउट करें?",
+    welcomeBack: "स्वागत है, {name}",
+    profileTitle: "मेरी प्रोफ़ाइल", profPatient: "मरीज़ / देखभाल करने वाला", profDonor: "रक्तदाता",
+    profVolunteer: "ब्लड वॉरियर्स स्वयंसेवक", profAddress: "इलाका / पता",
+    profPw: "पासवर्ड बदलें", profCurPw: "मौजूदा पासवर्ड", profNewPw: "नया पासवर्ड (8+ अक्षर)",
+    profSave: "बदलाव सेव करें", profSaved: "आपकी प्रोफ़ाइल अपडेट हो गई।",
+    profNeedAll: "कृपया नाम, फ़ोन, शहर और पता भरें।",
+    profNeedCur: "नया पासवर्ड रखने के लिए मौजूदा पासवर्ड डालें।",
+    profCityNote: "रक्त अनुरोध आपके ब्लड ग्रुप और शहर से मिलाए जाते हैं।",
+    profile: "मेरी प्रोफ़ाइल"
+  },
+  te: {
+    title: "🔔 మీ కోసం రక్త అభ్యర్థనలు",
+    signedOutDesc: "సైన్ ఇన్ చేసి, మీ నగరంలో మీ బ్లడ్ గ్రూప్ రక్త అభ్యర్థనలు పొందండి, ఒక్క ట్యాప్‌తో స్పందించండి.",
+    signIn: "సైన్ ఇన్", createAccount: "దాత ఖాతా సృష్టించండి", signOut: "సైన్ అవుట్",
+    hello: "నమస్తే {name} • {g} • {c}",
+    empty: "ప్రస్తుతం {c}లో {g} కోసం అభ్యర్థనలు లేవు. దగ్గరలోని రోగికి అవసరమైన వెంటనే ఇక్కడ చూపిస్తాం.",
+    loading: "అభ్యర్థనలు చూస్తున్నాం…",
+    accept: "✋ నేను రక్తదానం చేయగలను", decline: "ఈసారి కాదు", acceptAfterAll: "✋ ఇప్పుడు నేను రక్తదానం చేయగలను",
+    accepted: "✓ మీరు అంగీకరించారు — బ్లడ్ వారియర్స్ మీకు కాల్ చేస్తారు", declined: "మీరు తిరస్కరించారు",
+    pending: "మీ స్పందన కోసం వేచి ఉంది", closed: "అభ్యర్థన ముగిసింది", expired: "తేదీ దాటిపోయింది",
+    neededBy: "ఎప్పటిలోపు", units: "యూనిట్లు",
+    declineNote: "ఐచ్ఛికం: కారణం తెలపండి (ఉదా. ప్రయాణం, ఇటీవల రక్తదానం)",
+    notDonor: "ఇది రోగి ఖాతా. రక్త అభ్యర్థనలు దాతల ఖాతాలకు పంపబడతాయి.",
+    authTitleLogin: "దాతగా సైన్ ఇన్ చేయండి", authTitleRegister: "దాత ఖాతా సృష్టించండి",
+    tabLogin: "సైన్ ఇన్", tabRegister: "ఖాతా సృష్టించండి",
+    introLogin: "నమోదు చేసిన ఈమెయిల్ మరియు పాస్‌వర్డ్ ఉపయోగించండి.",
+    introRegister: "మీ నగరంలో రోగికి మీ బ్లడ్ గ్రూప్ అవసరమైనప్పుడు మీకు తెలియజేస్తాం. మీ ఫోన్ నంబర్ బ్లడ్ వారియర్స్ వాలంటీర్లకు మాత్రమే కనిపిస్తుంది.",
+    name: "పూర్తి పేరు", phone: "మొబైల్ నంబర్", group: "బ్లడ్ గ్రూప్", groupPick: "ఎంచుకోండి…",
+    city: "నగరం / జిల్లా", address: "ప్రాంతం / చిరునామా", email: "ఈమెయిల్", password: "పాస్‌వర్డ్ (8+ అక్షరాలు)",
+    submitLogin: "సైన్ ఇన్", submitRegister: "ఖాతా సృష్టించండి", sending: "దయచేసి వేచి ఉండండి…",
+    needAll: "దయచేసి అన్ని వివరాలు నింపండి.", welcome: "సైన్ ఇన్ అయ్యారు. {c}లో {g} రక్త అభ్యర్థనలు మీకు కనిపిస్తాయి.",
+    signedOut: "సైన్ అవుట్ అయ్యారు", newCount: "{n} కొత్తవి",
+    brandSub: "థలసేమియా సంరక్షణ, రక్తదాతలు మరియు వాలంటీర్లు",
+    welcomeLogin: "మళ్లీ స్వాగతం", welcomeRegister: "మీ ఖాతాను సృష్టించండి",
+    introLogin: "రక్తం కోసం అభ్యర్థించడానికి, దగ్గరలోని రక్త అభ్యర్థనలు పొందడానికి లేదా వాలంటీర్ టూల్స్ తెరవడానికి సైన్ ఇన్ చేయండి.",
+    introRegister: "మీ ఖాతా ద్వారా మీరు ఎవరో తెలుస్తుంది, కాబట్టి మీకు సరైన టూల్స్ కనిపిస్తాయి. మీ ఫోన్ నంబర్ బ్లడ్ వారియర్స్ వాలంటీర్లకు మాత్రమే కనిపిస్తుంది.",
+    iAm: "నేను…",
+    patOpt: "రోగి లేదా సంరక్షకులు", patOptDesc: "రక్తం కోసం అభ్యర్థించండి, ఆసుపత్రి సూచనలు అర్థం చేసుకోండి, సహాయం పొందండి.",
+    donOpt: "రక్తదాత", donOptDesc: "మీ నగరంలో మీ గ్రూప్ రక్త అభ్యర్థనలు పొందండి, మీరు ఎప్పుడు రక్తదానం చేయవచ్చో తెలుసుకోండి.",
+    volNote: "🤝 బ్లడ్ వారియర్స్ వాలంటీర్లు: బ్లడ్ వారియర్స్ మీకు ఇచ్చిన ఖాతాతో సైన్ ఇన్ చేయండి.",
+    guestTitle: "సమాచారం మాత్రమే కావాలా?",
+    guestDesc: "ఖాతా లేకుండా సూచనలు అర్థం చేసుకోండి, ప్రశ్నలు అడగండి, దాత అర్హత తనిఖీ చేయండి, గైడ్‌లు చదవండి. రక్తం కోసం అభ్యర్థించడానికి మరియు రక్త అభ్యర్థనలకు ఖాతా అవసరం.",
+    guestPatient: "రోగుల సమాచారం", guestDonor: "దాతల సమాచారం",
+    guest: "అతిథి",
+    signInNeeded: "రక్త అభ్యర్థనల కోసం దయచేసి సైన్ ఇన్ చేయండి లేదా ఖాతా సృష్టించండి.",
+    volunteerOnly: "దీనికి బ్లడ్ వారియర్స్ వాలంటీర్ ఖాతా అవసరం.",
+    signOutConfirm: "{name} నుండి సైన్ అవుట్ చేయాలా?",
+    welcomeBack: "స్వాగతం, {name}",
+    profileTitle: "నా ప్రొఫైల్", profPatient: "రోగి / సంరక్షకులు", profDonor: "రక్తదాత",
+    profVolunteer: "బ్లడ్ వారియర్స్ వాలంటీర్", profAddress: "ప్రాంతం / చిరునామా",
+    profPw: "పాస్‌వర్డ్ మార్చండి", profCurPw: "ప్రస్తుత పాస్‌వర్డ్", profNewPw: "కొత్త పాస్‌వర్డ్ (8+ అక్షరాలు)",
+    profSave: "మార్పులు సేవ్ చేయండి", profSaved: "మీ ప్రొఫైల్ నవీకరించబడింది.",
+    profNeedAll: "దయచేసి పేరు, ఫోన్, నగరం మరియు చిరునామా నింపండి.",
+    profNeedCur: "కొత్త పాస్‌వర్డ్ కోసం ప్రస్తుత పాస్‌వర్డ్ నమోదు చేయండి.",
+    profCityNote: "రక్త అభ్యర్థనలు మీ బ్లడ్ గ్రూప్ మరియు నగరం ఆధారంగా వస్తాయి.",
+    profile: "నా ప్రొఫైల్"
+  }
+};
+function IUI() { return INBOX_UI[langCode] || INBOX_UI.en; }
+
+var inbox = null;        // last /api/donor/notifications response
+var inboxSeq = 0;
+var authMode = "login";
+
+// { token, user } saved by sign-in. The server forgets tokens when it restarts, so a
+// 401 simply signs the donor out again.
+function authSession() {
+  try {
+    var s = JSON.parse(storageGet("ea_auth", "null"));
+    return s && s.token ? s : null;
+  } catch (e) { return null; }
+}
+function setAuthSession(s) {
+  try {
+    if (s) localStorage.setItem("ea_auth", JSON.stringify(s));
+    else localStorage.removeItem("ea_auth");
+  } catch (e) {}
+}
+
+function fill(text, values) {
+  return String(text).replace(/\{(\w+)\}/g, function(m, k) { return values[k] !== undefined ? values[k] : m; });
+}
+
+function loadInbox() {
+  if (!authSession()) { inbox = null; renderInbox(); return; }
+  var seq = ++inboxSeq;
+  if (!inbox) renderInbox(true);
+  api("/api/donor/notifications").then(function(data) {
+    if (seq !== inboxSeq) return;
+    inbox = data;
+    renderInbox();
+  }).catch(function(err) {
+    if (seq !== inboxSeq) return;
+    if (err.status === 401) inbox = null; // api() checks the sign-in and signs out if it expired
+    else if (err.status === 403) inbox = { notDonor: true, notifications: [], pending: 0 };
+    else { inbox = inbox || { error: err.message, notifications: [], pending: 0 }; }
+    renderInbox();
+  });
+}
+
+function renderInbox(loading) {
+  var box = $("#donInbox"), t = IUI(), session = authSession();
+  if (!box) return;
+  var badge = $("#navDonBadge");
+  var pending = inbox && inbox.pending ? inbox.pending : 0;
+  badge.textContent = pending;
+  badge.classList.toggle("hide", !pending);
+
+  if (!session) {
+    box.innerHTML =
+      '<b class="h" style="font-size:18px;color:var(--mar)">' + esc(t.title) + "</b>" +
+      '<p style="color:var(--mut);font-size:14px;margin:6px 0 12px">' + esc(t.signedOutDesc) + "</p>" +
+      '<div class="inbox-actions">' +
+        '<button class="cta" data-auth="login">' + esc(t.signIn) + "</button>" +
+        '<button class="cta t" data-auth="register">' + esc(t.createAccount) + "</button>" +
+      "</div>";
+    return;
+  }
+  var u = (inbox && inbox.user) || session.user || {};
+  var head =
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+      '<b class="h" style="font-size:18px;color:var(--mar)">' + esc(t.title) +
+        (pending ? ' <span class="pill cri">' + esc(fill(t.newCount, { n: pending })) + "</span>" : "") + "</b>" +
+      '<button class="chip" data-auth="logout">' + esc(t.signOut) + "</button>" +
+    "</div>" +
+    '<p class="rec-meta">' + esc(fill(t.hello, { name: u.name || "", g: u.blood_group || "", c: u.city || "" })) + "</p>";
+
+  if (loading || !inbox) { box.innerHTML = head + '<p style="color:var(--mut)">' + esc(t.loading) + "</p>"; return; }
+  if (inbox.notDonor) { box.innerHTML = head + '<p class="rec-meta">' + esc(t.notDonor) + "</p>"; return; }
+  if (inbox.error) { box.innerHTML = head + '<p class="rec-meta" style="color:var(--cri)">' + esc(inbox.error) + "</p>"; return; }
+  if (!inbox.notifications.length) {
+    box.innerHTML = head + '<p style="color:var(--mut);font-size:14px">' +
+      esc(fill(t.empty, { g: u.blood_group || "", c: u.city || "" })) + "</p>";
+    return;
+  }
+  box.innerHTML = head + inbox.notifications.map(inboxItemHtml).join("");
+}
+
+function inboxItemHtml(n) {
+  var t = IUI(), style = urgencyStyle(n.urgency);
+  var done = n.closed || n.expired;
+  var state;
+  if (n.status === "accepted") state = '<span class="pill g">' + esc(t.accepted) + "</span>";
+  else if (done) state = '<span class="pill">' + esc(n.closed ? t.closed : t.expired) + "</span>";
+  else if (n.status === "declined") {
+    state = '<span class="pill">' + esc(t.declined) + "</span>" +
+      '<button class="cta" data-inbox="accept" data-nid="' + esc(n.id) + '">' + esc(t.acceptAfterAll) + "</button>";
+  } else {
+    state = '<button class="cta" data-inbox="accept" data-nid="' + esc(n.id) + '">' + esc(t.accept) + "</button>" +
+      '<button class="cta t" data-inbox="decline" data-nid="' + esc(n.id) + '">' + esc(t.decline) + "</button>";
+  }
+  return '<div class="inbox-item"' + (done && n.status !== "accepted" ? ' style="opacity:.6"' : "") + ">" +
+    '<div class="req-header" style="margin-bottom:6px">' +
+      '<span class="req-group">' + esc(n.blood_group) + "</span>" +
+      (n.urgency ? '<span class="pill ' + style[0] + '">' + style[1] + "</span>" : "") +
+    "</div>" +
+    '<p class="rec-meta" style="color:var(--ink);font-weight:600">🩸 ' + esc(n.units) + " " + esc(t.units) +
+      (n.component ? " • " + esc(n.component) : "") + "</p>" +
+    '<p class="rec-meta">🏥 ' + esc(n.hospital) + ", " + esc(n.city) + (n.state ? ", " + esc(n.state) : "") + "</p>" +
+    (n.required_by ? '<p class="rec-meta">⏰ ' + esc(t.neededBy) + ": " + esc(n.required_by) + "</p>" : "") +
+    (n.accepted ? '<p class="rec-meta"><span class="pill g">✋ ' +
+      esc(UI().pledged.replace("{n}", n.accepted).replace("{u}", n.units)) + "</span></p>" : "") +
+    '<div class="inbox-actions">' + state + "</div>" +
+  "</div>";
+}
+
+function respondInbox(id, action, btn) {
+  var note = "";
+  if (action === "decline") {
+    note = window.prompt(IUI().declineNote, "");
+    if (note === null) return; // cancelled
+  }
+  btn.disabled = true;
+  postJSON("/api/donor/notifications/" + encodeURIComponent(id) + "/respond", { action: action, note: note }).then(function(data) {
+    toast(serverText(data.message));
+    loadInbox();
+    loadRequests(); // the request list shows "You accepted" and the new count too
+  }).catch(function(err) {
+    btn.disabled = false;
+    toast(err.message);
+    if (err.status !== 401) loadInbox();
+  });
+}
+
+var acctRole = "patient";   // account type chosen on "Create account"
+
+// The first page: sign in, create an account (patient or donor), or continue as a guest
+function openAuth(mode) {
+  authMode = mode === "register" ? "register" : "login";
+  renderAuthPage();
+  $("#authSubmit").disabled = false;
+  $("#authError").textContent = "";
+  if (String(cur) !== "auth") go("auth");
+  setTimeout(function() {
+    // Don't pull the cursor away from a field the person is already typing in
+    if ($("#authForm").contains(document.activeElement)) return;
+    (authMode === "register" ? $("#authName") : $("#authEmail")).focus();
+  }, 50);
+}
+
+function renderAuthPage() {
+  var t = IUI(), reg = authMode === "register";
+  $("#authBrandSub").textContent = t.brandSub;
+  $("#authTitle").textContent = reg ? t.welcomeRegister : t.welcomeLogin;
+  $("#authIntro").textContent = reg ? t.introRegister : t.introLogin;
+  $("#authTabLogin").textContent = t.tabLogin;
+  $("#authTabRegister").textContent = t.tabRegister;
+  $("#authTabLogin").classList.toggle("active", !reg);
+  $("#authTabRegister").classList.toggle("active", reg);
+  $("#authTabLogin").setAttribute("aria-selected", String(!reg));
+  $("#authTabRegister").setAttribute("aria-selected", String(reg));
+  $("#authRegisterFields").classList.toggle("hide", !reg);
+  $("#lblAuthRole").textContent = t.iAm;
+  $("#acctPatTitle").textContent = t.patOpt;
+  $("#acctPatDesc").textContent = t.patOptDesc;
+  $("#acctDonTitle").textContent = t.donOpt;
+  $("#acctDonDesc").textContent = t.donOptDesc;
+  $$(".acct-type").forEach(function(c) {
+    var on = c.dataset.acctrole === acctRole;
+    c.classList.toggle("sel", on);
+    c.setAttribute("aria-pressed", String(on));
+    $(".r", c).textContent = on ? "✓" : "";
+  });
+  $("#lblAuthName").textContent = t.name;
+  $("#lblAuthPhone").textContent = t.phone;
+  $("#lblAuthGroup").textContent = t.group;
+  $("#authGroupPick").textContent = t.groupPick;
+  $("#lblAuthCity").textContent = t.city;
+  $("#lblAuthAddress").textContent = t.address;
+  $("#lblAuthEmail").textContent = t.email;
+  $("#lblAuthPassword").textContent = t.password;
+  $("#authPassword").autocomplete = reg ? "new-password" : "current-password";
+  if (!$("#authSubmit").disabled) $("#authSubmit").textContent = reg ? t.submitRegister : t.submitLogin;
+  $("#authVolunteerNote").textContent = reg ? "" : t.volNote;
+  $("#guestTitle").textContent = t.guestTitle;
+  $("#guestDesc").textContent = t.guestDesc;
+  $("#btnGuestPatient").textContent = t.guestPatient;
+  $("#btnGuestDonor").textContent = t.guestDonor;
+}
+
+function submitAuth(e) {
+  e.preventDefault();
+  var t = IUI(), reg = authMode === "register", btn = $("#authSubmit");
+  var body = { email: $("#authEmail").value.trim(), password: $("#authPassword").value };
+  if (reg) {
+    body.role = acctRole;
+    body.name = $("#authName").value.trim();
+    body.phone = $("#authPhone").value.trim();
+    body.blood_group = $("#authGroup").value;
+    body.city = $("#authCity").value.trim();
+    body.address = $("#authAddress").value.trim();
+  }
+  var missing = Object.keys(body).some(function(k) { return !body[k]; });
+  if (missing) { $("#authError").textContent = t.needAll; return; }
+
+  btn.disabled = true;
+  btn.textContent = t.sending;
+  $("#authError").textContent = "";
+  postJSON(reg ? "/api/auth/register" : "/api/auth/login", body).then(function(data) {
+    setAuthSession({ token: data.token, user: data.user });
+    $("#authPassword").value = "";
+    btn.disabled = false;
+    renderAuthPage();
+    toast(fill(t.welcomeBack, { name: data.user.name }));
+    enterApp(data.user);
+  }).catch(function(err) {
+    $("#authError").textContent = err.message;
+    btn.disabled = false;
+    btn.textContent = reg ? t.submitRegister : t.submitLogin;
+  });
+}
+
+// The account decides the role: patient, donor, or volunteer (the coordinator screens)
+var ACCOUNT_ROLE = { patient: "patient", donor: "donor", volunteer: "coordinator" };
+
+function enterApp(user) {
+  var r = ACCOUNT_ROLE[user.role] || "patient";
+  switchRole(r);
+  applyAccountUi();
+  inbox = null;
+  myRequests = null;
+  myRequestOffers = {};
+  stopMyRequestsPolling();
+  go(ROLE_HOME[r]);
+  if (r === "donor") loadInbox();
+  if (user.role === "patient") { loadMyRequests(true); startMyRequestsPolling(); }
+  else renderMyRequests();
+}
+
+function continueAsGuest(r) {
+  setAuthSession(null);
+  switchRole(r === "donor" ? "donor" : "patient");
+  applyAccountUi();
+  renderMyRequests();
+  go(ROLE_HOME[role]);
+}
+
+function applyAccountUi() {
+  var session = authSession(), t = IUI();
+  document.body.classList.toggle("guest", !session);
+  var btn = $("#btnRoleSwitch");
+  var label = session ? t.profile + " — " + (session.user.name || session.user.email) : t.signIn;
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+}
+
+// My profile: change details (and optionally the password); email and role stay fixed
+function openProfile() {
+  var session = authSession();
+  if (!session) return openAuth("login");
+  var t = IUI(), u = session.user, vol = u.role === "volunteer";
+  $("#profileTitle").textContent = t.profileTitle;
+  $("#profEmail").textContent = u.email;
+  $("#profRole").textContent = u.role === "donor" ? t.profDonor : vol ? t.profVolunteer : t.profPatient;
+  $("#lblProfName").textContent = t.name;
+  $("#lblProfPhone").textContent = t.phone;
+  $("#lblProfGroup").textContent = t.group;
+  $("#lblProfCity").textContent = t.city;
+  $("#lblProfAddress").textContent = t.profAddress;
+  $("#profPwToggle").textContent = t.profPw;
+  $("#lblProfCurPw").textContent = t.profCurPw;
+  $("#lblProfNewPw").textContent = t.profNewPw;
+  $("#profSave").textContent = t.profSave;
+  $("#profSave").disabled = false;
+  $("#profSignOut").textContent = t.signOut;
+  $("#profError").textContent = "";
+  $("#profName").value = u.name || "";
+  $("#profPhone").value = u.phone || "";
+  $("#profGroup").value = u.blood_group && u.blood_group !== "-" ? u.blood_group : "O+";
+  $("#profGroupBox").classList.toggle("hide", vol);
+  $("#profCity").value = u.city || "";
+  $("#profAddress").value = u.address && u.address !== "-" ? u.address : "";
+  $("#profCurPw").value = "";
+  $("#profNewPw").value = "";
+  $("#profPwBox").open = false;
+  $("#profileModal").classList.remove("hide");
+  // Show the latest saved values (another device may have changed them)
+  api("/api/auth/me").then(function(data) {
+    setAuthSession({ token: session.token, user: data.user });
+  }).catch(function() {}); // a 401 here signs out (api() handles it)
+  setTimeout(function() { $("#profName").focus(); }, 50);
+}
+
+function closeProfile() {
+  $("#profileModal").classList.add("hide");
+  $("#profCurPw").value = "";
+  $("#profNewPw").value = "";
+}
+
+function saveProfile(e) {
+  e.preventDefault();
+  var t = IUI(), session = authSession(), btn = $("#profSave");
+  if (!session) return;
+  var body = {
+    name: $("#profName").value.trim(),
+    phone: $("#profPhone").value.trim(),
+    blood_group: session.user.role === "volunteer" ? "" : $("#profGroup").value,
+    city: $("#profCity").value.trim(),
+    address: $("#profAddress").value.trim(),
+    current_password: $("#profCurPw").value,
+    new_password: $("#profNewPw").value
+  };
+  if (!body.name || !body.phone || !body.city || !body.address) { $("#profError").textContent = t.profNeedAll; return; }
+  if (body.new_password && !body.current_password) { $("#profError").textContent = t.profNeedCur; return; }
+
+  btn.disabled = true;
+  btn.textContent = t.sending;
+  $("#profError").textContent = "";
+  api("/api/auth/me", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  }).then(function(data) {
+    setAuthSession({ token: session.token, user: data.user });
+    applyAccountUi();
+    closeProfile();
+    toast(t.profSaved);
+    if (data.user.role === "donor") { inbox = null; loadInbox(); }
+  }).catch(function(err) {
+    $("#profError").textContent = err.message;
+  }).then(function() {
+    btn.disabled = false;
+    btn.textContent = t.profSave;
+  });
+}
+
+// Forget the account and everything it showed on this device (a shared phone must not
+// keep patient names, phone numbers or the last person's notices on screen)
+function clearSignedInState() {
+  setAuthSession(null);
+  closeProfile();
+  if (!$("#acceptModal").classList.contains("hide")) closeAccept();
+  inbox = null;
+  renderInbox();
+  myRequests = null;
+  myRequestOffers = {};
+  stopMyRequestsPolling();
+  renderMyRequests();
+  bloodRequests = [];
+  if ($("#requestsList")) $("#requestsList").innerHTML = "";
+  $("#cRecords").innerHTML = "";
+  $("#cCount").textContent = "";
+  triage = null;
+  renderTriage();
+  $("#cTxt").value = "";
+  if (result) clearResult();
+  doc = null;
+  renderDoc();
+  $("#txt").value = "";
+  count();
+  try {
+    localStorage.removeItem("ea_accepted");
+    localStorage.removeItem("ea_donor_profile");
+    sessionStorage.removeItem("ea_vol_token");
+  } catch (e) {}
+  applyAccountUi();
+}
+
+function signOut() {
+  api("/api/auth/logout", { method: "POST" }).catch(function() {});
+  clearSignedInState();
+  toast(IUI().signedOut);
+  openAuth("login");
+}
+
+// On start: back into the app with a saved session (the server may have ended it,
+// so check it first), otherwise the sign-in page. Only a 401 means the sign-in is
+// gone: with no network the saved account is kept and the app opens as usual.
+function startSession() {
+  var session = authSession();
+  applyAccountUi();
+  if (!session) { openAuth("login"); return; }
+  api("/api/auth/me").then(function(data) {
+    setAuthSession({ token: session.token, user: data.user });
+    enterApp(data.user);
+  }).catch(function(err) {
+    if (err.status === 401) {
+      if (authSession()) sessionExpired();
+      return;
+    }
+    enterApp(session.user);
+    toast(err.message);
+  });
 }
 
 // Action card for a saved record (POST /api/blood-requests/action-card)
@@ -4670,12 +5839,12 @@ function openRecordCard(requestId, cardLang) {
   $("#cCardModal").classList.remove("hide");
   $("#cCardModalTitle").textContent = requestId;
   $$("#cCardLangs [data-clang]").forEach(function(b) { b.classList.toggle("active", b.dataset.clang === cardLang); });
-  $("#cCardBody").innerHTML = '<p style="color:var(--mut)">Generating action card…</p>';
+  $("#cCardBody").innerHTML = '<p style="color:var(--mut)">' + esc(XUI().cardGenerating) + "</p>";
   postJSON("/api/blood-requests/action-card", { request_id: requestId, language: cardLang }).then(function(card) {
     if (cardRecord !== requestId) return;
     $("#cCardBody").innerHTML = actionCardHtml(card, "cCopyRecordBroadcast");
     $("#cCopyRecordBroadcast").onclick = function() {
-      copyToClipboard(card.whatsapp_broadcast_text, "Broadcast copied — paste it in WhatsApp");
+      copyToClipboard(card.whatsapp_broadcast_text, XUI().cardCopied);
     };
   }).catch(function(err) {
     if (cardRecord !== requestId) return;
@@ -4904,7 +6073,7 @@ function renderRequests(filterGroup, filterState) {
           (r.accepted ? '<span class="pill g">✋ ' + esc(t.pledged.replace("{n}", r.accepted).replace("{u}", r.units)) + "</span>" : "") +
         "</span>" +
         (r.expired ? '<span class="pill">' + esc(t.expired) + "</span>"
-          : acceptedIds().indexOf(r.id) > -1
+          : r.you_accepted
           ? '<span class="pill g">' + esc(t.youAccepted) + "</span>"
           : '<button class="cta" data-accept="' + esc(r.id) + '" style="width:auto;padding:8px 16px;margin:0;font-size:14px">' + esc(t.canDonate) + "</button>") +
       "</div>" +
@@ -4917,19 +6086,11 @@ function renderRequests(filterGroup, filterState) {
    ========================================================================= */
 var acceptReq = null;
 
-// Requests this browser has accepted, and the donor's details for next time —
-// conveniences only; the real record is on the server
-function acceptedIds() {
-  try { return JSON.parse(storageGet("ea_accepted", "[]")) || []; } catch (e) { return []; }
-}
-function markAccepted(id) {
-  var ids = acceptedIds();
-  if (ids.indexOf(id) < 0) ids.push(id);
-  storageSet("ea_accepted", JSON.stringify(ids.slice(-200)));
-}
-function donorProfile() {
-  if (account) return { name: account.name, phone: account.phone, group: account.blood_group };
-  try { return JSON.parse(storageGet("ea_donor_profile", "{}")) || {}; } catch (e) { return {}; }
+var BLOOD_GROUP_LIST = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+// The signed-in account's blood group, or "" when it has none (volunteer accounts)
+function accountGroup() {
+  var s = authSession(), g = s && s.user ? String(s.user.blood_group || "").toUpperCase() : "";
+  return BLOOD_GROUP_LIST.indexOf(g) > -1 ? g : "";
 }
 
 // Same red-cell rules as the server: null when the blood bank decides
@@ -4946,7 +6107,7 @@ function bloodMatch(donor, recipient, component) {
 }
 
 function updateAcceptCompat() {
-  var t = UI(), g = $("#accGroup").value, r = acceptReq;
+  var t = UI(), g = accountGroup() || $("#accGroup").value, r = acceptReq;
   if (!g || !r) { $("#accCompat").textContent = ""; return; }
   var m = bloodMatch(g, r.blood_group, r.component);
   $("#accCompat").textContent = m === null ? t.compatUnknown.replace("{c}", r.component)
@@ -4957,27 +6118,33 @@ function updateAcceptCompat() {
 function openAccept(id) {
   acceptReq = bloodRequests.filter(function(r) { return r.id === id; })[0];
   if (!acceptReq) return;
-  var t = UI(), r = acceptReq, saved = donorProfile();
+  var session = authSession();
+  if (!session) { toast(IUI().signInNeeded); return openAuth("login"); }
+  var t = UI(), x = XUI(), r = acceptReq, u = session.user || {};
   $("#acceptTitle").textContent = t.acceptTitle;
   $("#acceptSummary").textContent = r.blood_group + " • " + r.units + " " + t.units + " • " + r.component +
     " — " + r.hospital + ", " + r.city;
   $("#acceptIntro").textContent = t.acceptIntro;
-  $("#lblAccName").textContent = t.accName;
-  $("#lblAccPhone").textContent = t.accPhone;
+  // Who will be recorded: the account's own name and phone (read-only here)
+  var phone = String(u.phone || "").trim();
+  $("#accWho").textContent = (u.name || "") + " · " + (phone || x.accNoPhoneShort) +
+    (accountGroup() ? " · " + accountGroup() : "");
+  $("#accContactNote").textContent = x.accContactNote;
+  $("#accEditProfile").textContent = x.accEditProfile;
+  $("#accGroupBox").classList.toggle("hide", !!accountGroup());
   $("#lblAccGroup").textContent = t.accGroup;
   $("#accGroupPick").textContent = t.accGroupPick;
+  $("#accGroup").value = "";
   $("#lblAccNote").textContent = t.accNote;
   $("#accNote").placeholder = t.accNotePh;
   $("#accConsentText").textContent = t.accConsent;
   $("#accSubmit").textContent = t.accSubmit;
-  $("#accName").value = saved.name || "";
-  $("#accPhone").value = saved.phone || "";
-  $("#accGroup").value = saved.group || "";
+  $("#accSubmit").disabled = false;
   $("#accNote").value = "";
   $("#accConsent").checked = false;
   updateAcceptCompat();
   $("#acceptModal").classList.remove("hide");
-  $(saved.name ? "#accConsent" : "#accName").focus();
+  $(accountGroup() ? "#accConsent" : "#accGroup").focus();
 }
 
 function closeAccept() {
@@ -4985,32 +6152,164 @@ function closeAccept() {
   acceptReq = null;
 }
 
+// Show "You accepted" on the request card, and bring every other screen that shows
+// this request up to date (donor inbox and its badge, the volunteer database)
+function afterAccepted(r, acceptedCount) {
+  r.you_accepted = true;
+  if (typeof acceptedCount === "number") r.accepted = acceptedCount;
+  renderRequests(activeFilter("bgroup"), activeFilter("city"));
+  if (role === "donor") loadInbox();
+  if ($("#cRecords").children.length) loadRecords(true);
+  loadRequests();
+}
+
 function submitAccept(e) {
   e.preventDefault();
   var t = UI(), r = acceptReq, btn = $("#accSubmit");
   if (!r || btn.disabled) return;
-  var body = {
-    name: $("#accName").value.trim(), phone: $("#accPhone").value.trim(), blood_group: $("#accGroup").value,
-    role: role === "coordinator" ? "coordinator" : "donor", note: $("#accNote").value.trim(),
-    consent: $("#accConsent").checked
-  };
-  if (!body.name || !body.phone || !body.blood_group) { toast(t.accNeedAll); return; }
-  if (!body.consent) { toast(t.accNeedConsent); return; }
+  var body = { note: $("#accNote").value.trim(), consent: $("#accConsent").checked };
+  if (!accountGroup()) {
+    body.blood_group = $("#accGroup").value;
+    if (!body.blood_group) { toast(XUI().errNeedGroup); $("#accGroup").focus(); return; }
+  }
+  if (!body.consent) { toast(t.accNeedConsent); $("#accConsent").focus(); return; }
   btn.disabled = true;
   btn.textContent = t.accSending;
   postJSON("/api/blood-requests/" + encodeURIComponent(r.id) + "/accept", body).then(function(data) {
-    markAccepted(r.id);
-    storageSet("ea_donor_profile", JSON.stringify({ name: body.name, phone: body.phone, group: body.blood_group }));
-    r.accepted = data.accepted;
     closeAccept();
-    renderRequests(activeFilter("bgroup"), activeFilter("city"));
-    toast(data.message);
+    afterAccepted(r, data.accepted);
+    toast(serverText(data.message));
   }).catch(function(err) {
+    if (err.status === 409 && err.detail === "You have already accepted this request. Thank you!") {
+      closeAccept();
+      afterAccepted(r);
+    } else if (err.status === 409) {
+      closeAccept();
+      loadRequests(); // closed or date passed: the list drops or greys it
+    }
     toast(err.message);
   }).then(function() {
     btn.disabled = false;
     btn.textContent = t.accSubmit;
   });
+}
+
+/* =========================================================================
+   PATIENT: MY BLOOD REQUESTS (GET /api/my-requests)
+   How many donors offered for each request. Never a donor's name or phone:
+   Blood Warriors calls the family and connects the two sides.
+   ========================================================================= */
+var myRequests = null;        // last response's requests, or null before the first load
+var myRequestOffers = {};     // request id -> accepted count last seen (for "new offer" toasts)
+var myRequestsTimer = null;
+var myRequestsSeq = 0;
+var MY_REQUESTS_POLL_MS = 60000;
+
+function isSignedInPatient() {
+  var s = authSession();
+  return !!(s && s.user && s.user.role === "patient");
+}
+
+function loadMyRequests(silent) {
+  if (!isSignedInPatient()) { myRequests = null; renderMyRequests(); return; }
+  var seq = ++myRequestsSeq;
+  if (!silent && !myRequests) renderMyRequests(true);
+  api("/api/my-requests").then(function(data) {
+    if (seq !== myRequestsSeq) return;
+    var first = myRequests === null;
+    data.requests.forEach(function(r) {
+      var before = myRequestOffers[r.id];
+      if (!first && before !== undefined && r.accepted > before) toast(fill(XUI().myNewOffer, { g: r.blood_group }));
+      myRequestOffers[r.id] = r.accepted;
+    });
+    myRequests = data.requests;
+    renderMyRequests();
+  }).catch(function(err) {
+    if (seq !== myRequestsSeq || silent) return;
+    $("#myReqList").innerHTML = '<p class="rec-meta" style="color:var(--cri)">' + esc(err.message) + "</p>";
+  });
+}
+
+function startMyRequestsPolling() {
+  stopMyRequestsPolling();
+  myRequestsTimer = setInterval(function() {
+    if (document.visibilityState === "visible" && isSignedInPatient()) loadMyRequests(true);
+  }, MY_REQUESTS_POLL_MS);
+}
+function stopMyRequestsPolling() {
+  if (myRequestsTimer) clearInterval(myRequestsTimer);
+  myRequestsTimer = null;
+}
+
+var MY_STATUS_PILL = { "Donor accepted": "g", "Fulfilled": "g", "No donors found": "cri" };
+
+function renderMyRequests(loading) {
+  var x = XUI(), patient = isSignedInPatient();
+  $("#myReqBox").classList.toggle("hide", !patient);
+  $("#myReqHome").classList.toggle("hide", !patient);
+  if (!patient) { $("#myReqList").innerHTML = ""; return; }
+  $("#myReqTitle").textContent = x.myTitle;
+  $("#myReqIntro").textContent = x.myIntro;
+  $("#myReqRefresh").textContent = x.myRefresh;
+  $("#myReqHomeTitle").textContent = x.myHomeTitle;
+
+  var list = myRequests || [];
+  var offers = list.reduce(function(sum, r) { return sum + r.accepted; }, 0);
+  $("#myReqHomeSub").textContent = list.length ? fill(x.myHomeSub, { n: list.length, a: offers }) : x.myHomeNone;
+
+  if (loading || myRequests === null) {
+    $("#myReqList").innerHTML = '<p class="rec-meta">' + esc(x.myLoading) + "</p>";
+    return;
+  }
+  if (!list.length) {
+    $("#myReqList").innerHTML = '<p class="rec-meta">' + esc(x.myEmpty) + "</p>";
+    return;
+  }
+  var t = UI();
+  var dateText = function(iso) {
+    var d = parseDate(iso);
+    return d ? d.toLocaleDateString(LANGS_DEF[lang][4], { weekday: "short", day: "numeric", month: "short" }) : iso;
+  };
+  $("#myReqList").innerHTML = list.map(function(r) {
+    var units = Math.max(r.units || 0, 1);
+    var pct = Math.min(100, Math.round(100 * r.accepted / units));
+    var final = r.status === "Fulfilled" || r.status === "Closed";
+    var pill = r.expired && !final
+      ? '<span class="pill">' + esc(x.stExpired) + "</span>"
+      : '<span class="pill ' + (MY_STATUS_PILL[r.status] || "") + '">' + esc(statusLabel(r.status)) + "</span>";
+    var offerList = r.offers.length
+      ? "<ul>" + r.offers.map(function(o) {
+          return "<li>✋ " + esc(fill(x.myOffer, { g: o.blood_group })) +
+            (o.accepted_at ? ' <small style="color:var(--mut)">· ' + esc(timeAgo(o.accepted_at)) + "</small>" : "") + "</li>";
+        }).join("") + "</ul>"
+      : '<p class="rec-meta">' + esc(x.myNoOffers) + "</p>";
+    return '<div class="my-req"' + (r.expired && !final ? ' style="opacity:.75"' : "") + ">" +
+      '<div class="req-header" style="margin-bottom:6px">' +
+        '<span class="req-group">' + esc(r.blood_group) + "</span>" + pill +
+      "</div>" +
+      '<p class="rec-meta" style="color:var(--ink);font-weight:600">🩸 ' + esc(r.units) + " " + esc(t.units) +
+        (r.component ? " • " + esc(r.component) : "") + "</p>" +
+      '<p class="rec-meta">🏥 ' + esc(r.hospital) + (r.city ? ", " + esc(r.city) : "") + "</p>" +
+      (r.required_by ? '<p class="rec-meta">⏰ ' + esc(t.neededBy) + " " + esc(dateText(r.required_by)) + "</p>" : "") +
+      (r.donors_notified ? '<p class="rec-meta">' + esc(fill(x.myNotified, { n: r.donors_notified })) + "</p>" : "") +
+      '<div class="bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="' + esc(units) +
+        '" aria-valuenow="' + esc(Math.min(r.accepted, units)) + '"><div class="bar-fill" style="width:' + pct + '%"></div></div>' +
+      '<b style="font-size:14px">' + esc(fill(x.myOffered, { n: r.accepted, u: r.units })) + "</b>" +
+      offerList +
+      (r.request_date ? '<p class="rec-meta" style="font-size:12px">' + esc(fill(x.myRequested, { d: dateText(r.request_date) })) +
+        ' · <span style="font-family:monospace">' + esc(r.id) + "</span></p>" : "") +
+    "</div>";
+  }).join("");
+}
+
+// Open the request screen at the patient's own requests
+function openMyRequests() {
+  if (String(cur) !== "c-triage") go("c-triage");
+  loadMyRequests();
+  setTimeout(function() {
+    $("#myReqBox").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("#myReqTitle").focus({ preventScroll: true });
+  }, 60);
 }
 
 /* =========================================================================
@@ -5032,10 +6331,11 @@ var AGENT_MAX_SECONDS = 20;
 var agentAutoRead = storageGet("ea_agent_read", "0") === "1";
 
 // Screen names the agent uses <-> this page's screen ids
+// (The role comes from the account, so there is no role screen to go to.)
 var AGENT_SCREENS = {
-  ask_explain: 2, result: 3, source: 4, care: 5, role_select: "1b",
+  ask_explain: 2, result: 3, source: 4, care: 5,
   donor_home: "d-home", eligibility: "d-elig", calculator: "d-calc", requests: "d-req", guide: "d-guide",
-  triage: "c-triage", database: "c-db"
+  triage: "c-triage", database: "c-db", my_requests: "c-triage"
 };
 
 function agentScreenName() {
@@ -5162,13 +6462,17 @@ function agentRunGo() {
 }
 
 var AGENT_RUN = {
-  navigate: function(a) { go(AGENT_SCREENS[a.screen]); return ""; },
+  navigate: function(a) {
+    if (a.screen === "my_requests") { openMyRequests(); return ""; }
+    if (AGENT_SCREENS[a.screen] !== undefined) go(AGENT_SCREENS[a.screen]); // unknown screen: stay
+    return "";
+  },
   set_language: function(a) {
     var i = LANGS_DEF.map(function(l) { return l[3]; }).indexOf(a.language);
     if (i > -1 && i !== lang) setLanguage(i);
     return "";
   },
-  switch_role: function(a) { switchRole(a.role); go(ROLE_HOME[a.role]); return ""; },
+  switch_role: function() { return ""; }, // the account decides the role
   explain: function(a) {
     if (String(cur) !== "2") go(2);
     if (a.text) { $("#txt").value = a.text; count(); }
@@ -5243,7 +6547,7 @@ var AGENT_RUN = {
       var s = pick("#cityFilters .filter-chip", "city", a.state);
       renderRequests(g, s);
       var n = $$("#requestsList .req-card").length;
-      return n + " " + (n === 1 ? "request" : "requests") + ".";
+      return fill(XUI().agentRequests, { n: n });
     });
   },
   triage: function(a) {
@@ -5258,7 +6562,9 @@ var AGENT_RUN = {
     return waitFor(function() { return !$("#cAnalyze").disabled; }).then(function() {
       if (!triage) return "";
       var v = triage.validation;
-      return "Status: " + v.status + "." + (v.follow_up_questions.length ? " Still needed: " + v.follow_up_questions.join(" ") : "");
+      var x = XUI(), st = TRIAGE_STATUS[v.status];
+      return fill(x.agentTriageStatus, { s: st ? TUI()[st[2]] : v.status }) +
+        (v.follow_up_questions.length ? " " + x.agentStillNeeded + " " + v.follow_up_questions.join(" ") : "");
     });
   },
   filter_records: function(a) {
@@ -5268,7 +6574,7 @@ var AGENT_RUN = {
     $("#cCity").value = a.city || "";
     var before = recordsSeq;
     loadRecords();
-    return waitFor(function() { return recordsSeq > before && !/Loading/.test($("#cRecords").textContent); }, 20000)
+    return waitFor(function() { return recordsSeq > before && !$("#cRecords [data-loading]"); }, 20000)
       .then(function() { return $("#cCount").textContent; });
   }
 };
@@ -5421,7 +6727,6 @@ document.addEventListener("DOMContentLoaded", function() {
   setLanguage(lang);
   calculateNextDonationDate();
   loadRequests();
-  loadAccount();
 
   // Real helpline number from the backend (GET /api/contact) on every call link
   api("/api/contact").then(function(data) {
@@ -5444,6 +6749,20 @@ document.addEventListener("DOMContentLoaded", function() {
         el.tagName !== "BUTTON" && !el.classList.contains("role-card")) {
       e.preventDefault();
       el.click();
+    }
+    // Tab stays inside an open popup (it covers the page, so focus must not go behind it)
+    if (e.key === "Tab") {
+      var dialog = $$(".modal-overlay:not(.hide)").pop();
+      if (dialog) {
+        var items = $$("button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex='-1'])", dialog)
+          .filter(function(n) { return !n.disabled && n.offsetParent !== null; });
+        if (items.length) {
+          var first = items[0], last = items[items.length - 1];
+          if (!dialog.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+          else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+          else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        }
+      }
     }
     // Esc closes the open popup and returns focus to what opened it
     if (e.key === "Escape") {
@@ -5606,9 +6925,6 @@ document.addEventListener("DOMContentLoaded", function() {
     };
   });
 
-  $("#btnConfirmRole").onclick = function() {
-    go(ROLE_HOME[role]);
-  };
 
   $("#btnSwitchToPatientTop").onclick = function() {
     switchRole("patient");
@@ -5616,14 +6932,14 @@ document.addEventListener("DOMContentLoaded", function() {
     toast(ROLE_TOAST.patient);
   };
 
-  // Header role switch button: patient → donor → volunteer → patient
-  var NEXT_ROLE = { patient: "donor", donor: "coordinator", coordinator: "patient" };
+  // Header account button: sign out, or (guests) go to the sign-in page
   $("#btnRoleSwitch").onclick = function() {
-    var next = NEXT_ROLE[role] || "patient";
-    switchRole(next);
-    go(ROLE_HOME[next]);
-    toast(ROLE_TOAST[next]);
+    if (!authSession()) return openAuth("login");
+    openProfile();
   };
+  $("#btnCloseProfile").onclick = closeProfile;
+  $("#profileForm").addEventListener("submit", saveProfile);
+  $("#profSignOut").onclick = signOut;
 
   // Sample notice loader
   $("#sample").onclick = function() {
@@ -5638,7 +6954,7 @@ document.addEventListener("DOMContentLoaded", function() {
     $("#txt").value = "";
     count();
     $("#txt").focus();
-    toast("Text cleared");
+    toast(XUI().textCleared);
   };
 
   // Textarea input
@@ -5655,6 +6971,15 @@ document.addEventListener("DOMContentLoaded", function() {
     var reqMode = mode;
     var roleAt = role, langAt = langCode;
     var text, request;
+
+    // A pasted notice or report in "Ask" mode would be treated as a question and answered
+    // from the knowledge base instead of being explained. Long text with no question in
+    // it is a document: explain it instead.
+    if (reqMode === "ask" && !attached && looksLikeDocument(val)) {
+      agentClickMode("explain");
+      reqMode = "explain";
+      toast(XUI().explainedInstead);
+    }
 
     if (reqMode === "ask") {
       if (!val && !attached) {
@@ -5769,13 +7094,18 @@ document.addEventListener("DOMContentLoaded", function() {
   });
   $("#accGroup").onchange = updateAcceptCompat;
   $("#acceptForm").onsubmit = submitAccept;
-  $("#btnAccount").onclick = openAccount;
-  $("#btnCloseAccount").onclick = closeAccount;
-  $("#acctModeLogin").onclick = function() { setAcctMode("login"); };
-  $("#acctModeRegister").onclick = function() { setAcctMode("register"); };
-  $("#acctForm").onsubmit = submitAccount;
-  $("#acctLogout").onclick = logout;
   $("#btnCloseAccept").onclick = closeAccept;
+  $("#accEditProfile").onclick = function() { closeAccept(); openProfile(); };
+
+  /* ---------------- Patient: my requests ---------------- */
+  $("#myReqRefresh").onclick = function() { loadMyRequests(); };
+  $("#myReqHome").onclick = function() { openMyRequests(); };
+  document.addEventListener("visibilitychange", function() {
+    if (document.visibilityState === "visible" && role === "patient" && authSession()) loadMyRequests(true);
+  });
+
+  /* ---------------- Android back button ---------------- */
+  window.addEventListener("popstate", onHistoryBack);
 
   /* ---------------- Voice assistant ---------------- */
   $("#agentFab").onclick = function() {
@@ -5787,7 +7117,7 @@ document.addEventListener("DOMContentLoaded", function() {
     agentStopRecording();
     if (window.speechSynthesis) speechSynthesis.cancel();
     $("#agentPanel").classList.add("hide");
-    $("#agentFab").classList.toggle("hide", String(cur) === "1");
+    $("#agentFab").classList.toggle("hide", String(cur) === "auth");
   };
   $("#agentMic").onclick = function() {
     if (agentRecorder && agentRecorder.state === "recording") agentStopRecording();
@@ -5834,6 +7164,9 @@ document.addEventListener("DOMContentLoaded", function() {
   $("#cCardLang").onchange = function() { this.dataset.touched = "1"; };
   $("#cAnalyze").onclick = function() { analyzeRequest(this); };
 
+  $("#cResult").addEventListener("submit", function(e) {
+    if (e.target.id === "cFixForm") submitFixForm(e);
+  });
   $("#cResult").addEventListener("click", function(e) {
     if (!triage) return;
     var id = e.target.closest("button") && e.target.closest("button").id;
@@ -5849,9 +7182,53 @@ document.addEventListener("DOMContentLoaded", function() {
     recordsTimer = setTimeout(loadRecords, 300);
   };
 
+  $("#cStatus").onchange = loadRecords;
+
+  // Donor inbox and sign-in
+  $("#donInbox").addEventListener("click", function(e) {
+    var a = e.target.closest("[data-auth]");
+    if (a) {
+      if (a.dataset.auth === "logout") signOut();
+      else openAuth(a.dataset.auth);
+      return;
+    }
+    var r = e.target.closest("[data-inbox]");
+    if (r) respondInbox(r.dataset.nid, r.dataset.inbox, r);
+  });
+  $("#s-auth").addEventListener("click", function(e) {
+    var tab = e.target.closest("[data-authtab]");
+    if (tab) return openAuth(tab.dataset.authtab);
+    var type = e.target.closest("[data-acctrole]");
+    if (type) { acctRole = type.dataset.acctrole; renderAuthPage(); return; }
+    var guest = e.target.closest("[data-guest]");
+    if (guest) continueAsGuest(guest.dataset.guest);
+  });
+  $$(".acct-type").forEach(function(c) {
+    c.onkeydown = function(e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); c.click(); }
+    };
+  });
+  $("#authForm").addEventListener("submit", submitAuth);
+
+  // Keep the donor inbox and the NGO dashboard current while they are on screen
+  setInterval(function() {
+    if (document.hidden || $$(".modal-overlay:not(.hide)").length) return;
+    if (String(cur) === "d-home" && authSession()) loadInbox();
+  }, 60000);
+  setInterval(function() {
+    if (document.hidden || $$(".modal-overlay:not(.hide)").length) return;
+    if (String(cur) === "c-db") loadRecords(true);
+  }, 30000);
+  // First page: sign in (or straight back in with a saved session)
+  renderInbox();
+  startSession();
   $("#cRecords").addEventListener("click", function(e) {
     var btn = e.target.closest("[data-crec]");
     if (btn) openRecordCard(btn.dataset.crec, $("#cCardLang").value);
+    var st = e.target.closest("[data-cstatus]");
+    if (st) setRequestStatus(st.dataset.req, st.dataset.cstatus, st);
+    var nt = e.target.closest("[data-cnotify]");
+    if (nt) renotifyDonors(nt.dataset.cnotify, nt);
   });
   $("#cCardLangs").addEventListener("click", function(e) {
     var btn = e.target.closest("[data-clang]");
@@ -5866,27 +7243,27 @@ document.addEventListener("DOMContentLoaded", function() {
   $("#copy").onclick = function() {
     var t = result ? result.text : "";
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(
-      function() { toast("Copied original hospital text to clipboard"); },
-      function() { toast("Copy not available"); }
+      function() { toast(XUI().originalCopied); },
+      function() { toast(XUI().copyNotAvailable); }
     );
   };
 
   // Speech synthesis (Read Aloud)
   $("#listen").onclick = function() {
     if (!window.speechSynthesis) {
-      toast("Audio reading not supported on this device/browser");
+      toast(XUI().audioNotSupported);
       return;
     }
     if (speechSynthesis.speaking) {
       speechSynthesis.cancel();
-      toast("Speech stopped");
+      toast(XUI().speechStopped);
       return;
     }
     var textToRead = $("#sumTxt").innerText + ". " + $("#warnTxt").innerText;
     var u = new SpeechSynthesisUtterance(textToRead);
     u.lang = LANGS_DEF[lang][4]; // "en-IN", "hi-IN", "te-IN"
     speechSynthesis.speak(u);
-    toast("Reading aloud in " + LANGS_DEF[lang][0] + "…");
+    toast(fill(XUI().readingAloud, { l: LANGS_DEF[lang][0] }));
   };
 
   // Voice Input (Mic)
@@ -5970,7 +7347,7 @@ document.addEventListener("DOMContentLoaded", function() {
     document.documentElement.classList.toggle("large-text", isLarge);
     this.textContent = isLarge ? "A+ Large (ON)" : "A+ Normal";
     this.classList.toggle("active-recording", isLarge);
-    toast("Text size: " + (isLarge ? "Large" : "Normal"));
+    toast(fill(XUI().textSize, { v: isLarge ? XUI().sizeLarge : XUI().sizeNormal }));
   };
 
   // High contrast toggle
@@ -5979,7 +7356,7 @@ document.addEventListener("DOMContentLoaded", function() {
     isHighContrast = !isHighContrast;
     document.documentElement.classList.toggle("high-contrast", isHighContrast);
     this.textContent = isHighContrast ? "ON" : "Off";
-    toast("High contrast: " + (isHighContrast ? "ON" : "OFF"));
+    toast(fill(XUI().contrast, { v: isHighContrast ? XUI().on : XUI().off }));
   };
 
   // Dark/Light theme toggle
@@ -5988,14 +7365,10 @@ document.addEventListener("DOMContentLoaded", function() {
     isDark = !isDark;
     document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
     this.textContent = isDark ? "☀️ Light" : "🌙 Dark";
-    toast("Theme set to " + (isDark ? "Dark" : "Light"));
+    toast(fill(XUI().themeSet, { v: isDark ? XUI().themeDark : XUI().themeLight }));
   };
 
   // Quick switch role inside accessibility modal
-  $("#btnQuickSwitchRole").onclick = function() {
-    $("#a11yModal").classList.add("hide");
-    go("1b");
-  };
 
   // Reset filters / show or hide past requests
   document.addEventListener("click", function(e) {

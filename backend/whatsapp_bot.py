@@ -754,6 +754,7 @@ class BotServices:
     find_profile: Callable[[str, str], Optional[dict]] = lambda phone, role: None  # (phone, role) -> profile
     save_profile: Callable[[dict], None] = lambda profile: None
     delete_profiles: Callable[[str], None] = lambda phone: None                  # (phone) both roles
+    on_saved: Callable[[str], None] = lambda req_id: None  # (request id) alert in-app donors and the NGO
     volunteers: tuple[str, ...] = ()
     hospitals: list[dict] = field(default_factory=load_hospitals)
     helpline: str = ""
@@ -1617,6 +1618,11 @@ class Bot:
             self.services.send(family, TEXT[lang]["rejected"].format(ref=ref))
             self.services.send(sender, f"{ref} rejected. The family has been told.")
             return
+
+        try:
+            self.services.on_saved(req_id)
+        except Exception:
+            logger.exception("on_saved hook failed for %s", req_id)
 
         report = bs.validate_blood_request(fields, lang)
         card = bs.generate_action_card(req_id, fields, report, lang)

@@ -148,6 +148,7 @@ bot = whatsapp_bot.Bot(
         find_profile=main.bot_profiles.find,
         save_profile=main.bot_profiles.save,
         delete_profiles=main.bot_profiles.delete,
+        on_saved=main.notify_matching_donors,
         volunteers=tuple(v.strip() for v in os.getenv("WHATSAPP_VOLUNTEERS", "").split(",") if v.strip()),
         helpline=main.BLOOD_WARRIORS_CONTACT["phone"],
     ),

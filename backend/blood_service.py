@@ -14,6 +14,11 @@ from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
 
+try:
+    from backend import db
+except ImportError:
+    import db
+
 logger = logging.getLogger("uvicorn.error")
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -48,7 +53,8 @@ def ensure_requests_file() -> None:
         logger.info("Seeded %s from %s", PATIENT_CSV, SEED_REQUESTS_CSV.name)
 
 
-ensure_requests_file()
+if not db.enabled():
+    ensure_requests_file()
 
 # ---------------------------------------------------------------------------
 # Pydantic Schemas
@@ -201,6 +207,8 @@ def csv_safe(value) -> str:
 def read_request_rows() -> list[dict]:
     """Every well-formed request row, oldest first. Malformed rows are skipped and logged
     instead of breaking the whole list."""
+    if db.enabled():
+        return db.select("blood_requests", FIELDNAMES)
     if not PATIENT_CSV.exists():
         return []
     rows = []
@@ -241,14 +249,58 @@ def read_all_patient_requests(limit: int = 100, blood_group: Optional[str] = Non
 
 def find_patient_request(request_id: str) -> Optional[dict]:
     wanted = request_id.strip().upper()
+    if db.enabled():
+        rows = db.select("blood_requests", FIELDNAMES, "request_id = $1", [wanted])
+        return rows[0] if rows else None
     for row in read_request_rows():
         if row["Request_ID"].upper() == wanted:
             return row
     return None
 
 
+def _save_request_db(row: dict) -> str:
+    """One statement picks the next number and inserts, so two saves at the same moment
+    cannot share an ID; if they collide anyway the unique key rejects one, which retries."""
+    cols = [f for f in FIELDNAMES if f != "Request_ID"]
+    params = [db.next_seq()] + [db.clean(row.get(f)) for f in cols]
+    placeholders = ", ".join(f"${i + 2}" for i in range(len(cols)))
+    sql = (
+        f"INSERT INTO blood_requests (request_id, num, seq, {', '.join(c.lower() for c in cols)}) "
+        "SELECT 'REQ-' || (COALESCE(MAX(num), 10000) + 1), COALESCE(MAX(num), 10000) + 1, "
+        f"CAST($1 AS BIGINT), {placeholders} FROM blood_requests RETURNING request_id"
+    )
+    last_error = None
+    for _ in range(3):
+        try:
+            return str(db.query(sql, params)[0]["request_id"])
+        except db.DatabaseError as exc:
+            last_error = exc
+            params[0] = db.next_seq()
+    raise last_error
+
+
 def save_new_request(fields: BloodRequestFields) -> str:
     """Assign the next Request_ID and append the request, atomically. Raises on failure."""
+    if db.enabled():
+        return _save_request_db({
+            "Patient_First_Name": fields.patient_first_name,
+            "Patient_Last_Name": fields.patient_last_name,
+            "Age": fields.age,
+            "Gender": fields.gender,
+            "Blood_Group_Required": fields.blood_group_required,
+            "Component_Required": fields.component_required,
+            "Units_Required": fields.units_required,
+            "Urgency_Level": fields.urgency_level,
+            "Diagnosis_Reason": fields.diagnosis_reason,
+            "Hospital_Name": fields.hospital_name,
+            "State": fields.state,
+            "City_District": fields.city_district,
+            "Pincode": fields.pincode,
+            "Attendant_Name": fields.attendant_name,
+            "Attendant_Contact": fields.attendant_contact,
+            "Request_Date": date.today().isoformat(),
+            "Required_By_Date": fields.required_by_date,
+        })
     with _csv_lock:
         rows = read_request_rows()  # raises if the file cannot be read: never restart at REQ-10001
         req_id = _next_id(rows)
@@ -509,6 +561,8 @@ def validate_blood_request(fields: BloodRequestFields, preferred_lang: str = "en
         ambiguous.append(f"Uncertain blood group format: '{fields.blood_group_required}'")
     if fields.required_by_date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fields.required_by_date):
         ambiguous.append(f"Required date is not a date: '{fields.required_by_date}'")
+    if fields.attendant_contact and not re.fullmatch(r"[6-9]\d{9}", fields.attendant_contact):
+        ambiguous.append(f"Contact number is not a 10-digit mobile number: '{fields.attendant_contact}'")
 
     if not missing and not ambiguous:
         status = "READY FOR BROADCAST"

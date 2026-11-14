@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 import blood_service
 import main
+from conftest import TEST_STORE
 
 client = TestClient(main.app)
 
@@ -79,23 +80,97 @@ def test_accept_needs_consent():
     assert r.status_code == 400
 
 
-def test_accepted_names_are_formula_safe():
+@pytest.mark.skipif(TEST_STORE == "db", reason="CSV storage only")
+def test_accepted_names_are_formula_safe(monkeypatch):
+    from conftest import sign_in_as
+    sign_in_as(monkeypatch, {"id": 5, "role": "donor", "name": "=HYPERLINK(1)", "phone": "9000000003",
+                             "blood_group": "O-", "email": "x@example.com", "city": "Hyderabad"})
     req_id = add_request(2)
-    client.post(f"/api/blood-requests/{req_id}/accept", json={
-        "name": "=HYPERLINK(1)", "phone": "9000000003", "blood_group": "O-", "consent": True})
+    client.post(f"/api/blood-requests/{req_id}/accept", json={"consent": True})
     with open(main.REQUEST_RESPONSES_CSV, encoding="utf-8") as f:
         assert list(csv.DictReader(f))[0]["Donor_Name"].startswith("'=")
 
 
-def test_volunteer_data_needs_the_code_when_one_is_set(monkeypatch):
+DONOR = {"id": 7, "role": "donor", "name": "Real Donor", "email": "real@example.com",
+         "phone": "9111111111", "blood_group": "O+", "city": "Hyderabad", "address": "x"}
+
+
+def test_accept_uses_the_signed_in_account_not_the_form(monkeypatch):
+    """Nobody can accept in someone else's name and block that person."""
+    from conftest import sign_in_as
+    sign_in_as(monkeypatch, DONOR)
     req_id = add_request(2)
-    assert client.get("/api/blood-requests/records").status_code == 200  # this computer, no code set
+    r = client.post(f"/api/blood-requests/{req_id}/accept", json={
+        "name": "Someone Else", "phone": "9222222222", "blood_group": "AB-", "consent": True})
+    assert r.status_code == 200
+    row = main.read_responses()[req_id.upper()][0]
+    assert (row["Donor_Name"], row["Phone"], row["Blood_Group"]) == ("Real Donor", "9111111111", "O+")
+    assert r.json()["compatible"] is False                 # O+ cannot give to O-
+
+    sign_in_as(monkeypatch, dict(DONOR, id=8, name="Someone Else", phone="9222222222"))
+    assert client.post(f"/api/blood-requests/{req_id}/accept", json={"consent": True}).status_code == 200
+
+
+def test_request_list_says_whether_you_accepted(monkeypatch):
+    from conftest import sign_in_as
+    sign_in_as(monkeypatch, DONOR)
+    req_id = add_request(2)
+    mine = lambda: next(r for r in client.get("/api/blood-requests").json()["requests"] if r["id"] == req_id)
+    assert mine()["you_accepted"] is False
+    client.post(f"/api/blood-requests/{req_id}/accept", json={"consent": True})
+    assert mine()["you_accepted"] is True and mine()["accepted"] == 1
+
+
+def test_home_page_opens_the_app_and_unknown_pages_are_friendly():
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code == 307 and r.headers["location"] == "/app"
+    assert client.get("/favicon.ico").headers["content-type"].startswith("image/svg")
+    page = client.get("/no-such-page", headers={"Accept": "text/html"})
+    assert page.status_code == 404 and "Go to the app" in page.text
+    api = client.get("/api/no-such-thing", headers={"Accept": "text/html"})
+    assert api.status_code == 404 and api.json() == {"detail": "Not Found"}
+
+
+def test_volunteer_screens_need_a_volunteer_account_or_the_code(monkeypatch):
+    from conftest import sign_in_as
+    req_id = add_request(2)
+    assert client.get("/api/blood-requests/records").status_code == 200  # signed-in volunteer
+    for user in (None, {"id": 1, "role": "donor"}, {"id": 2, "role": "patient"}):
+        sign_in_as(monkeypatch, user)
+        assert client.get("/api/blood-requests/records").status_code == 401
+        assert client.get(f"/api/blood-requests/{req_id}").status_code == 401
+        assert client.post("/api/blood-requests/action-card", json={"request_id": req_id}).status_code == 401
     monkeypatch.setattr(main, "VOLUNTEER_TOKEN", "secret-code")
-    assert client.get("/api/blood-requests/records").status_code == 401
-    assert client.get(f"/api/blood-requests/{req_id}").status_code == 401
-    assert client.post("/api/blood-requests/action-card", json={"request_id": req_id}).status_code == 401
     ok = client.get("/api/blood-requests/records", headers={"X-Volunteer-Token": "secret-code"})
     assert ok.status_code == 200 and ok.json()["requests"][0]["Request_ID"] == req_id
+
+
+def test_guests_cannot_use_the_blood_request_system(monkeypatch):
+    from conftest import sign_in_as
+    req_id = add_request(2)
+    sign_in_as(monkeypatch, None)
+    assert client.get("/api/blood-requests").status_code == 401
+    assert accept(req_id).status_code == 401
+    body = {"fields": {"blood_group_required": "A+", "units_required": 1, "hospital_name": "X",
+                       "attendant_contact": "9876543210", "required_by_date": "today"}}
+    assert client.post("/api/blood-requests/save", json=body).status_code == 401
+    assert client.post("/api/blood-requests/process-text", json={"text": "need A+"}).status_code == 401
+    # information stays open to guests
+    assert client.get("/api/contact").status_code == 200
+    # any signed-in account can use it
+    sign_in_as(monkeypatch, {"id": 3, "role": "patient", "name": "P"})
+    assert client.get("/api/blood-requests").status_code == 200
+    assert client.post("/api/blood-requests/save", json=body).status_code == 200
+
+
+def test_without_login_configured_only_the_code_protects(monkeypatch):
+    from conftest import sign_in_as
+    sign_in_as(monkeypatch, None)
+    monkeypatch.setattr(main, "auth_router", None)
+    assert client.get("/api/blood-requests").status_code == 200
+    assert client.get("/api/blood-requests/records").status_code == 200
+    monkeypatch.setattr(main, "VOLUNTEER_TOKEN", "secret-code")
+    assert client.get("/api/blood-requests/records").status_code == 401
 
 
 def test_saving_is_rate_limited(monkeypatch):
