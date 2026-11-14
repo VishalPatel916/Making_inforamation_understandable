@@ -111,6 +111,35 @@ cd backend
 
 The tests don't need Gemini, the database or the OCR tools.
 
+## Run with Docker (instead of steps 1 and 3)
+
+Docker skips the Python and OCR setup: Tesseract (with Hindi and Telugu) and Poppler are
+already in the image. You need Docker Desktop running and `backend\.env` from step 2.
+
+```powershell
+docker compose up --build
+```
+
+Then open **http://localhost:8000/app**. Stop it with `Ctrl+C`, or run
+`docker compose up -d --build` to keep it running in the background and `docker compose down`
+to stop it.
+
+- **Settings** are read from `backend\.env` when the container starts. After editing it, run
+  `docker compose up -d` again. The file is never copied into the image.
+- **Runtime data** goes to the Docker volume `app-data` instead of the `data\` folder, so it
+  survives restarts and rebuilds. `docker compose down -v` deletes it to start fresh.
+- **Another port:** `$env:PORT=8001; docker compose up --build`, then open
+  `http://localhost:8001/app`.
+- **Telegram bot** too (needs `TELEGRAM_BOT_TOKEN` in `backend\.env`):
+  `docker compose --profile telegram up --build`.
+- **Volunteer account** (step 4) while the app is running:
+
+  ```powershell
+  docker compose exec web python backend/scripts/seed_volunteer.py --name "Asha Rao" --email asha@bloodwarriors.in --phone 9876543210
+  ```
+
+- **Logs:** `docker compose logs -f web`.
+
 ## If something goes wrong
 
 | Error | Fix |

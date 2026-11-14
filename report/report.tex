@@ -1,0 +1,534 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------------------------------------------------------------------------
+% Packages (all standard; compiles with pdflatex on Overleaf, MiKTeX or TeX Live)
+% ---------------------------------------------------------------------------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlist{itemsep=2pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\titleformat{\section}{\large\bfseries}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.8em}{}
+\titlespacing*{\section}{0pt}{16pt}{6pt}
+\titlespacing*{\subsection}{0pt}{12pt}{4pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Blood Warriors -- Hackathon 1 Report}
+\rhead{\small Team Social}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\code}[1]{\texttt{#1}}
+
+\begin{document}
+
+% ---------------------------------------------------------------------------
+% Title
+% ---------------------------------------------------------------------------
+\thispagestyle{empty}
+\begin{center}
+  {\small DIGITAL TECHNOLOGIES AND SOCIAL INNOVATION}\\[28pt]
+  {\LARGE\bfseries Blood Warriors}\\[8pt]
+  {\Large Making Blood Requests Understandable}\\[6pt]
+  {\large Hackathon 1 Project Report}\\[24pt]
+  \rule{0.6\textwidth}{0.4pt}\\[18pt]
+  {\large Team Social}\\[4pt]
+  % Add team member names and roll numbers below.
+  {\normalsize Member Name (Roll No.) \quad Member Name (Roll No.) \quad Member Name (Roll No.)}\\[4pt]
+  {\normalsize International Institute of Information Technology, Hyderabad}\\[4pt]
+  {\normalsize October 2026}
+\end{center}
+
+\vspace{20pt}
+
+\begin{abstract}
+\noindent Blood requests for patients reach volunteers as WhatsApp forwards, photos of
+doctor slips and short messages in English, Hindi and Telugu. They are often incomplete
+or contradictory, and volunteers lose time working out the blood group, units, hospital,
+date and contact. For the NGO Blood Warriors we built a prototype that takes such a
+request as text, an image or a document, extracts these fields into a fixed schema,
+detects what is missing, asks targeted follow-up questions and produces an action card
+in the reader's chosen language. The same backend also explains medical documents in
+simple words and answers questions from a curated knowledge base of 35 documents with
+citations. We tested the request pipeline on 38 examples from our 300-example labeled
+synthetic dataset. Units were extracted correctly in all 38 cases and the blood group in
+32, and every action card came out in the requested language. However, the system did
+not flag any of the 11 conflicting or uncertain requests in the sample. This report
+describes the design, the implementation, the evaluation and these limitations.
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+
+% ---------------------------------------------------------------------------
+\section{Introduction}
+% ---------------------------------------------------------------------------
+
+Blood Warriors is an NGO that supports patients who need regular transfusions, many of
+them living with thalassemia, by connecting them with donors. Requests for blood arrive
+through informal channels. A typical message is a forwarded WhatsApp text such as
+\emph{``urgent B+ve 2 units PRBC needed at Apollo Hyderabad, call Suresh''}, or a phone
+photo of a handwritten hospital requisition slip. Some are written in Hindi or Telugu,
+or in Hindi and Telugu typed with English letters.
+
+Before a volunteer can act on a request, they have to find five things: the blood group,
+the number of units, the hospital and city, the date by which blood is needed, and a
+contact person. These are frequently missing, ambiguous (``O group'' without a sign) or
+contradictory (two different blood groups in the same message). A request that looks
+complete is still only a claim; it has not been verified with the hospital.
+
+Our goal for Hackathon 1 was to build a working end-to-end pipeline that turns such a
+request into clear, structured and actionable information, while making it obvious to
+the reader what was extracted and what has actually been verified.
+
+The project grew out of an earlier assignment on making information understandable, so
+the backend also includes a document explainer and a question-answering system over
+trusted health information. We describe both parts, but the evaluation focuses on the
+blood-request pipeline, which is the Hackathon 1 deliverable.
+
+% ---------------------------------------------------------------------------
+\section{Scope}
+% ---------------------------------------------------------------------------
+
+\subsection{MVP capabilities}
+
+We defined the Hackathon 1 minimum viable product (MVP) as six capabilities:
+
+\begin{enumerate}
+  \item \textbf{Input.} Accept a request typed as text, or uploaded as a screenshot,
+        photo or document.
+  \item \textbf{Information extraction.} Extract the blood group, units, hospital or
+        location, required date and contact details when they are present.
+  \item \textbf{Missing-information detection.} Identify absent, ambiguous or
+        conflicting fields and generate targeted follow-up questions.
+  \item \textbf{Multilingual support.} Handle English, Hindi and Telugu, including
+        common transliterated forms, and let the user choose the action-card language.
+  \item \textbf{Action-card generation.} Present the extracted details, missing fields,
+        uncertainty flags and next steps for donors or volunteers.
+  \item \textbf{Validation and status labelling.} Keep extracted information separate
+        from verified information, and never label an incomplete or uncertain request as
+        confirmed.
+\end{enumerate}
+
+\subsection{Out of scope}
+
+Voice-note transcription, automatic donor matching, live blood-bank inventory,
+request-status tracking and a full coordination platform were left for Hackathon 2.
+
+% ---------------------------------------------------------------------------
+\section{System Architecture}
+% ---------------------------------------------------------------------------
+
+The system is a single FastAPI backend written in Python. It serves the web interface
+itself, so only one server needs to run. Figure~\ref{fig:arch} shows the main parts.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+    font=\small,
+    box/.style={draw, rounded corners=2pt, align=left, minimum width=4.2cm,
+                minimum height=1.05cm, inner sep=5pt},
+    ext/.style={draw, rounded corners=2pt, align=left, minimum width=3.4cm,
+                minimum height=1.05cm, inner sep=5pt},
+    ui/.style={draw, rounded corners=2pt, align=left, minimum width=2.8cm,
+               minimum height=1.05cm, inner sep=5pt},
+    arr/.style={-{Stealth[length=2.2mm]}, thin},
+    node distance=0.35cm
+  ]
+  % backend services
+  \node[box] (ocr) {\textbf{Text extraction + OCR}\\\code{/api/extract-text}};
+  \node[box, below=of ocr] (qa) {\textbf{Explain, Q\&A and chat}\\\code{/api/platform-ask}};
+  \node[box, below=of qa] (list) {\textbf{Blood-request list}\\\code{/api/blood-requests}};
+  \node[box, below=of list, line width=1.1pt] (pipe) {\textbf{Blood-request pipeline}\\\code{process-text}, \code{process-file}};
+
+  \node[draw, rounded corners=2pt, inner sep=8pt, fit=(ocr)(pipe),
+        label={[anchor=south west, font=\small\bfseries]north west:FastAPI backend (port 8000)}] (be) {};
+
+  % user interface
+  \node[ui, left=1.1cm of be.west, anchor=east, yshift=1.9cm] (app) {\textbf{Explain \& Act UI}\\\code{/app}};
+
+  % dependencies
+  \node[ext, right=1.1cm of ocr] (gem) {\textbf{Gemini API}\\OCR, answers, extraction};
+  \node[ext, right=1.1cm of qa] (kb) {\textbf{Knowledge index}\\35 documents (RAG)};
+  \node[ext, right=1.1cm of list] (csv) {\textbf{Request store}\\\code{patient\_side.csv}};
+  \node[ext, right=1.1cm of pipe, dashed] (tess) {\textbf{Tesseract}\\offline OCR fallback};
+
+  \draw[arr] (app.east) -- (app.east -| be.west);
+  \draw[arr] (ocr.east -| be.east) -- (gem.west);
+  \draw[arr] (qa.east -| be.east) -- (kb.west);
+  \draw[arr] (list.east -| be.east) -- (csv.west);
+  \draw[arr, dashed] (pipe.east -| be.east) -- (tess.west);
+\end{tikzpicture}
+\caption{System architecture. The UI talks only to the backend; the backend calls
+Gemini, the knowledge index and the request store. Tesseract is an optional fallback.
+The bold box is the Hackathon 1 pipeline.}
+\label{fig:arch}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Explain \& Act UI} (\code{explain-and-act.html}). A single HTML page
+        served at \code{/app}. Users paste or upload a document, get a simple
+        explanation, ask questions, and browse open blood requests.
+  \item \textbf{Text extraction and OCR.} Reads PDF, DOCX, TXT, JPG and PNG files.
+        Typed PDFs are read directly; images and scanned PDFs go to Gemini's vision
+        model, with Tesseract as an offline fallback.
+  \item \textbf{Explain, Q\&A and chat.} Turns documents into plain language and
+        answers questions from the knowledge base, with citations, in English, Hindi or
+        Telugu.
+  \item \textbf{Blood-request pipeline} (\code{backend/blood\_service.py}). Extraction,
+        validation, follow-up questions and action cards.
+  \item \textbf{Gemini.} All language and vision tasks use Google's Gemini models
+        through the \code{google-genai} SDK. Because the free tier limits each model
+        separately, every call tries a list of models in turn and moves on when one is
+        out of quota or overloaded.
+\end{itemize}
+
+A Next.js frontend with a dedicated blood-request page also exists in the repository.
+The team now uses only \code{/app}, so we treat the Next.js app as unused.
+
+% ---------------------------------------------------------------------------
+\section{Implementation}
+% ---------------------------------------------------------------------------
+
+\subsection{Request schema}
+
+Every request, whatever its source, is normalised into one schema
+(Table~\ref{tab:schema}). It follows the columns of our request store, so a confirmed
+request can be saved without conversion. Five fields are treated as core: a request
+without them cannot be acted on.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l c L@{}}
+\toprule
+\textbf{Field} & \textbf{Core} & \textbf{Notes} \\
+\midrule
+\code{blood\_group\_required} & Yes & One of A+, A-, B+, B-, AB+, AB-, O+, O- \\
+\code{units\_required}        & Yes & Integer number of units \\
+\code{hospital\_name}         & Yes & With \code{city\_district}, \code{state}, \code{pincode} \\
+\code{attendant\_contact}     & Yes & 10-digit Indian mobile number \\
+\code{required\_by\_date}     & Yes & ISO date or a phrase such as ``today'' \\
+\code{component\_required}    & No  & Whole blood, PRBC, platelets, SDP, FFP \\
+\code{urgency\_level}         & No  & Critical, High or Normal \\
+\code{diagnosis\_reason}      & No  & For example thalassemia, surgery, dengue \\
+Patient and attendant names   & No  & Kept private; never shown to donors \\
+\bottomrule
+\end{tabularx}
+\caption{Blood-request schema.}
+\label{tab:schema}
+\end{table}
+
+\subsection{Extraction}
+
+The extractor sends the message to Gemini with a structured-output schema, so the
+model must return JSON that matches Table~\ref{tab:schema}. The prompt lists common
+variations (``B pos'', ``B+ve'', ``2 pkts'', ``khoon chahiye'', ``raktham avasaram'')
+and tells the model to return null instead of guessing.
+
+If every Gemini model fails, a rule-based parser takes over. It uses regular expressions
+for blood groups, units, Indian mobile numbers, components, known hospitals and cities,
+and urgency words. The parser also fills in fields the model left empty, such as a phone
+number that the model missed.
+
+Images and documents are first converted to text by the OCR step. The prompt asks the
+vision model to transcribe handwriting faithfully and to mark unreadable parts as
+\code{[unclear]}. The resulting text then goes through exactly the same extraction and
+validation as typed text, as the MVP requires.
+
+\subsection{Validation and follow-up questions}
+
+The validator checks the five core fields. Each missing field produces a follow-up
+question in the user's language, and all questions are combined into one WhatsApp-ready
+message that a volunteer can send back to the requester. A blood group that is not one
+of the eight valid values is flagged as ambiguous.
+
+Each request gets one of three statuses: \emph{ready}, when all core fields are present
+and nothing is flagged; \emph{needs verification}, when at most two fields are missing
+and the blood group is known; and \emph{incomplete} otherwise.
+
+\subsection{Action cards}
+
+The action card is generated from a fixed template in English, Hindi or Telugu. It shows
+the request ID, blood group, units and component, hospital and location, urgency,
+deadline and contact, followed by suggested next steps for a donor. Every card carries a
+safety notice stating that the details were extracted from a message and must be
+confirmed with the hospital before donating. We used templates instead of free
+generation so that numbers and names can never be changed by the language model during
+translation.
+
+\subsection{Knowledge base and question answering}
+
+The knowledge base contains 35 documents, including national and international
+thalassemia guidelines, government health schemes, blood-bank charges and material from
+Thalassemics India. They are split into 1{,}765 passages. Retrieval is hybrid: BM25
+keyword search and Gemini embedding search (768 dimensions) are combined with
+Reciprocal Rank Fusion and filtered by the user's role (patient, caregiver or donor).
+When the embedding quota runs out, the system falls back to keyword search alone.
+
+The answer prompt requires a citation number for every fact taken from a passage, and
+the interface lists the cited sources. If the passages do not contain the answer, the
+model may answer from general knowledge, but that part must begin with the label
+``AI-generated answer (not from verified platform sources)'', carry no citations, and
+end with a note to confirm with a doctor or Blood Warriors. This lets users tell
+verified information from model output at a glance.
+
+\subsection{Integrating the OCR work}
+
+The OCR and blood-request pipeline were developed on a separate branch and later merged
+into the main branch. The merge needed several fixes:
+
+\begin{itemize}
+  \item Both branches defined \code{GET /api/blood-requests} with different responses.
+        We kept the anonymous version used by the UI and moved the full-record list to
+        \code{/api/blood-requests/records}.
+  \item The feature branch read the request file from a path outside the repository.
+        We pointed it to the repository's \code{patient\_side.csv}, configurable with an
+        environment variable.
+  \item The request file had no final newline, so a saved request would have been
+        joined to the last row. Saves now start on a new line.
+  \item The two branches used different model lists. We merged them into one
+        configurable list that is shared by every Gemini call.
+\end{itemize}
+
+We kept the existing interface unchanged during the merge.
+
+% ---------------------------------------------------------------------------
+\section{Dataset}
+% ---------------------------------------------------------------------------
+
+We created a labeled synthetic dataset of 300 requests. All contact details are replaced
+by the placeholder \code{[CONTACT\_TOKEN]}, and no real patient data was used.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l L@{}}
+\toprule
+\textbf{Part} & \textbf{Contents} \\
+\midrule
+Input mode      & 240 text requests and 60 image or document requests \\
+Language form   & English 92; Hindi (Devanagari) 52; Hinglish 52; Telugu script 52;
+                  Telugu transliteration 52 \\
+Condition       & Complete, incomplete, conflicting, ambiguous, misspelled and
+                  abbreviated (43 each); noisy OCR (42) \\
+Split           & 170 train, 40 validation, 90 test \\
+Labels          & Expected value of every field, missing, uncertain and conflicting
+                  fields, expected follow-up questions, expected card status, and
+                  verification status (always ``not independently verified'') \\
+\bottomrule
+\end{tabularx}
+\caption{Composition of the labeled dataset.}
+\label{tab:data}
+\end{table}
+
+While testing we found two labels that disagree with their text: \code{BW-TXT-0169}
+says ``A negative'' but is labeled AB-, and \code{BW-IMG-0282} says ``A positive'' but
+is labeled AB+. They should be corrected before the final evaluation.
+
+% ---------------------------------------------------------------------------
+\section{Evaluation}
+% ---------------------------------------------------------------------------
+
+\subsection{Method}
+
+We sampled 38 examples from the test split: 30 text requests chosen to cover every
+language form and condition, and 8 image requests. The original image files were not
+available, so we rendered each image case from its reference text with a light blur to
+imitate a phone photo. Each example was sent to the running backend, and the output was
+compared field by field with the labels. Nothing was written to the request store.
+
+\subsection{Results}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Measure} & \textbf{Text (n = 30)} & \textbf{Image (n = 8)} \\
+\midrule
+Processed without error          & 30 & 8 \\
+Blood group correct              & 25 & 7 \\
+Units correct                    & 30 & 8 \\
+Contact presence correct         & 24 & 5 \\
+Hospital presence correct        & 28 & 7 \\
+Missing fields exactly right     & 20 & 5 \\
+Card in the requested language   & 30 & 8 \\
+\bottomrule
+\end{tabular}
+\caption{Field-level results on the evaluation sample.}
+\label{tab:results}
+\end{table}
+
+All five language forms were processed. Text requests took about 4 seconds each and
+image requests between 11 and 25 seconds, mostly spent on OCR.
+
+\subsection{Error analysis}
+
+\begin{itemize}
+  \item \textbf{Conflicting and uncertain requests were not detected.} Of the 11
+        sampled requests labeled as conflicting or uncertain, none was flagged, and 6
+        were marked ready. The validator only checks whether a field exists and whether
+        the blood group has a valid format; it has no rule for contradictions.
+  \item \textbf{The model sometimes guesses.} ``O group'' was returned as O+, and in
+        three conflicting messages the model silently chose one of two blood groups.
+        These account for most blood-group errors. The other two are the label errors
+        noted in the Dataset section.
+  \item \textbf{Placeholder contacts.} The 11 false ``contact missing'' flags all came
+        from \code{[CONTACT\_TOKEN]}, which the extractor does not see as a phone number.
+        Real numbers were extracted correctly, so this mainly affects the evaluation.
+  \item \textbf{OCR reliability.} During testing most free-tier models ran out of daily
+        quota. OCR then depended on a single overloaded model, and with Tesseract not
+        installed, one request failed before succeeding on a retry.
+\end{itemize}
+
+Against the MVP, capabilities 1, 2, 4 and 5 work in the backend; capability 3 works for
+missing fields but not for ambiguous or conflicting ones; and capability 6 is not yet
+met, because uncertain requests can still be shown as ready. The sample is small, so
+these numbers show where the system fails rather than how accurate it is. We have not
+set an accuracy target and will do so after running the full 90-example test split.
+
+% ---------------------------------------------------------------------------
+\section{Privacy and Safety}
+% ---------------------------------------------------------------------------
+
+\begin{itemize}
+  \item The donor-facing request list removes patient names, attendant names and phone
+        numbers; donors are asked to contact Blood Warriors instead.
+  \item Every action card states that its details are unverified, and the system never
+        marks a request as verified.
+  \item AI answers that do not come from the knowledge base are labeled as such.
+  \item Chat sessions, including uploaded document text, are kept in memory only and
+        deleted after 30 minutes of inactivity.
+  \item The dataset is fully synthetic and uses placeholder contacts.
+\end{itemize}
+
+Two gaps remain. The \code{/api/blood-requests/records} endpoint returns names and phone
+numbers without any login, and saved requests are written to a file that is tracked in
+the git repository.
+
+% ---------------------------------------------------------------------------
+\section{Limitations}
+% ---------------------------------------------------------------------------
+
+\begin{enumerate}
+  \item The blood-request pipeline has no screen in the interface the team uses
+        (\code{/app}); it can only be reached through the API or the unused Next.js app.
+  \item Conflicting and ambiguous fields are not detected, as shown above.
+  \item Some fields receive default values that the message never stated: the component
+        defaults to whole blood, urgency to high, and a saved request to one unit.
+  \item The status name ``ready for broadcast'' can be read as confirmed. The labels
+        in our dataset (\emph{ready for volunteer review}, \emph{needs clarification},
+        \emph{incomplete}) are clearer.
+  \item A hospital name without a city passes validation.
+  \item The evaluation script and dataset are not yet part of the repository, so the
+        evaluation is not repeatable with a single command.
+  \item OCR depends on the Gemini free tier, and the offline fallback is not installed
+        on our development machine.
+\end{enumerate}
+
+% ---------------------------------------------------------------------------
+\section{Future Work}
+% ---------------------------------------------------------------------------
+
+For the rest of Hackathon 1, in order of priority:
+
+\begin{enumerate}
+  \item Add a blood-request panel to \code{/app}: paste or upload a request, see the
+        extracted fields, follow-up questions and action card, and choose the language.
+  \item Detect conflicting and uncertain fields, stop filling in defaults, and adopt
+        the dataset's status names.
+  \item Add the dataset and evaluation script to the repository and report results on
+        all 90 test examples, separately for text and OCR.
+  \item Protect the full-record endpoint and move stored requests out of git.
+\end{enumerate}
+
+For Hackathon 2, we plan voice-note input, donor matching, request-status tracking and
+coordinator workflows, as set out in our original plan.
+
+% ---------------------------------------------------------------------------
+\section{Conclusion}
+% ---------------------------------------------------------------------------
+
+We built a backend that turns informal, multilingual blood requests, typed or
+photographed, into a structured request, follow-up questions and a clear action card in
+English, Hindi or Telugu. On our test sample it extracted units in every case and the
+blood group in most, and it always produced the card in the requested language. The
+same system explains medical documents and answers questions with cited, trusted
+sources. The main weakness is that the system does not yet recognise when a request
+contradicts itself or is unclear, which is exactly when a volunteer most needs a warning.
+Fixing this, and bringing the pipeline into the interface the NGO uses, are our next
+steps.
+
+\newpage
+\appendix
+
+% ---------------------------------------------------------------------------
+\section{Running the System}
+% ---------------------------------------------------------------------------
+
+\begin{enumerate}
+  \item Create \code{backend/.env} containing \code{GEMINI\_API\_KEY=<key>}.
+  \item Install the dependencies:\\
+        \code{python -m venv backend\textbackslash .venv}\\
+        \code{backend\textbackslash .venv\textbackslash Scripts\textbackslash python -m pip install -r backend\textbackslash requirements.txt}
+  \item Start the backend from the repository root:\\
+        \code{backend\textbackslash .venv\textbackslash Scripts\textbackslash python -m uvicorn backend.main:app --port 8000}
+  \item Open \code{http://127.0.0.1:8000/app}.
+\end{enumerate}
+
+Optional settings: \code{GEMINI\_MODEL} and \code{GEMINI\_FALLBACK\_MODELS} (model
+order), \code{BLOOD\_REQUESTS\_CSV} (request store), \code{SESSION\_TTL\_SECONDS}
+(default 1800) and \code{RAG\_PASSAGES} (default 6).
+
+% ---------------------------------------------------------------------------
+\section{API Endpoints}
+% ---------------------------------------------------------------------------
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l l L@{}}
+\toprule
+\textbf{Method} & \textbf{Path} & \textbf{Purpose} \\
+\midrule
+GET    & \code{/app}                              & Explain \& Act interface \\
+POST   & \code{/api/extract-text}                 & Text and OCR from an uploaded file \\
+POST   & \code{/api/explain-structured}           & Plain-language explanation \\
+POST   & \code{/api/platform-ask}                 & Cited answer from the knowledge base \\
+POST   & \code{/api/chat}                         & Follow-up question \\
+DELETE & \code{/api/session/\{id\}}               & Delete a chat session \\
+GET    & \code{/api/knowledge/status}             & Knowledge index status \\
+GET    & \code{/api/contact}                      & NGO contact details \\
+GET    & \code{/api/blood-requests}               & Open requests without personal data \\
+GET    & \code{/api/blood-requests/records}       & Full records, with filters \\
+GET    & \code{/api/blood-requests/\{id\}}        & One full record \\
+POST   & \code{/api/blood-requests/process-text}  & Pipeline for a text request \\
+POST   & \code{/api/blood-requests/process-file}  & Pipeline for an image or document \\
+POST   & \code{/api/blood-requests/save}          & Save a confirmed request \\
+POST   & \code{/api/blood-requests/action-card}   & Action card for a request \\
+\bottomrule
+\end{tabularx}
+\caption{Backend endpoints.}
+\end{table}
+
+\end{document}
