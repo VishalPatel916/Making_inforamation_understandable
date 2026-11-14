@@ -8,7 +8,8 @@ Responsibilities
 * PostgreSQL (Neon) via HTTP API — works even when port 5432 is blocked by
   college/office networks. Queries are sent over HTTPS (port 443).
 * Password hashing       (PBKDF2-SHA256, 600 000 iterations — stdlib only)
-* In-memory token store  (token → user_id; lives for the process lifetime)
+* Sign-in tokens         (user_sessions table: SHA-256 of the token, expires after
+                          SESSION_DAYS; shared by every server process)
 * Pydantic request/response models
 * Four FastAPI routes mounted on an APIRouter:
       POST  /api/auth/register   Create donor or patient account
@@ -31,6 +32,8 @@ DATABASE_URL must be set in backend/.env.  Example:
     DATABASE_URL=postgresql://neondb_owner:pass@ep-xxx.neon.tech/neondb?sslmode=require
 """
 
+import hashlib
+import logging
 import os
 import re
 import secrets
@@ -76,9 +79,16 @@ _PBKDF2_ITERATIONS = 600_000
 # Valid blood groups recognised by the system.
 VALID_BLOOD_GROUPS = {"A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"}
 
-# In-memory map of  session_token → user_id.
-# Tokens are invalidated on logout or when the server restarts.
-_active_tokens: dict[str, int] = {}
+# Sign-ins live in the user_sessions table (not in this process's memory), so they
+# survive a restart and work when several server processes run. Only a SHA-256 hash
+# of each token is stored: a leaked table cannot be used to sign in.
+SESSION_DAYS = int(os.getenv("SESSION_DAYS", "7"))
+
+logger = logging.getLogger("uvicorn.error")
+
+# Checked against when the email is unknown, so a wrong email takes as long as a wrong
+# password and the timing does not reveal which emails have accounts.
+_DUMMY_SALT = secrets.token_bytes(16)
 
 # ---------------------------------------------------------------------------
 # APIRouter
@@ -105,6 +115,8 @@ def _query(sql: str, params: list[Any] | None = None) -> list[dict]:
     if params:
         body["params"] = [str(p) if p is not None else None for p in params]
 
+    # The real error goes to the server log only: database messages name tables,
+    # columns and constraints, which users (and attackers) should not see.
     try:
         resp = http_requests.post(
             _NEON_SQL_URL,
@@ -113,12 +125,17 @@ def _query(sql: str, params: list[Any] | None = None) -> list[dict]:
             timeout=15,
         )
     except http_requests.RequestException as exc:
-        raise HTTPException(status_code=503, detail=f"Database unreachable: {exc}") from exc
+        logger.error("Database unreachable: %s", exc)
+        raise HTTPException(
+            status_code=503,
+            detail="Sign-in is not available right now. Please try again in a few minutes.",
+        ) from exc
 
     if resp.status_code != 200:
+        logger.error("Database error %s: %s", resp.status_code, resp.text[:500])
         raise HTTPException(
             status_code=500,
-            detail=f"Database error: {resp.text[:200]}",
+            detail="Something went wrong on our side. Please try again.",
         )
 
     data = resp.json()
@@ -160,6 +177,15 @@ def _ensure_table() -> None:
     _query("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check")
     _query("ALTER TABLE users ADD CONSTRAINT users_role_check "
            "CHECK (role IN ('donor', 'patient', 'volunteer'))")
+    _query("""
+        CREATE TABLE IF NOT EXISTS user_sessions (
+            token_hash TEXT        PRIMARY KEY,
+            user_id    INTEGER     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            expires_at TIMESTAMPTZ NOT NULL
+        )
+    """)
+    _query("CREATE INDEX IF NOT EXISTS user_sessions_user ON user_sessions (user_id)")
     _table_ready = True
 
 # ---------------------------------------------------------------------------
@@ -191,40 +217,52 @@ def _verify_password(password: str, stored_hash: str, stored_salt: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _bearer(authorization: str) -> str:
+    return authorization[len("Bearer "):].strip() if authorization.startswith("Bearer ") else ""
+
+
 def _issue_token(user_id: int) -> str:
-    """Generate a URL-safe token and record it in the in-memory store."""
+    """Create a sign-in that lasts SESSION_DAYS. Expired sign-ins of this user are
+    cleared at the same time, so the table does not grow forever."""
+    _ensure_table()
     token = secrets.token_urlsafe(32)
-    _active_tokens[token] = user_id
+    _query("DELETE FROM user_sessions WHERE user_id = $1 AND expires_at < NOW()", [user_id])
+    _query(
+        "INSERT INTO user_sessions (token_hash, user_id, expires_at) "
+        "VALUES ($1, $2, NOW() + make_interval(days => $3::int))",
+        [_token_hash(token), user_id, SESSION_DAYS],
+    )
     return token
 
 
 def _user_from_token(authorization: str) -> dict:
     """
     Resolve a Bearer token from the Authorization header to a user-dict.
-    Raises HTTP 401 if the token is missing, unknown, or the account is gone.
+    Raises HTTP 401 if the token is missing, unknown, expired, or the account is gone.
     """
-    if not authorization.startswith("Bearer "):
+    token = _bearer(authorization)
+    if not token:
         raise HTTPException(
             status_code=401,
             detail="A valid Bearer token is required.",
         )
 
-    token = authorization[len("Bearer "):].strip()
-    user_id = _active_tokens.get(token)
-    if user_id is None:
+    _ensure_table()
+    rows = _query(
+        "SELECT u.id, u.role, u.name, u.email, u.phone, u.blood_group, u.address, u.city "
+        "FROM user_sessions s JOIN users u ON u.id = s.user_id "
+        "WHERE s.token_hash = $1 AND s.expires_at > NOW()",
+        [_token_hash(token)],
+    )
+    if not rows:
         raise HTTPException(
             status_code=401,
             detail="Session expired or invalid. Please log in again.",
         )
-
-    rows = _query(
-        "SELECT id, role, name, email, phone, blood_group, address, city "
-        "FROM users WHERE id = $1",
-        [user_id],
-    )
-    if not rows:
-        _active_tokens.pop(token, None)
-        raise HTTPException(status_code=401, detail="Account not found.")
 
     return rows[0]
 
@@ -332,20 +370,24 @@ def register(payload: RegisterRequest):
     _ensure_table()
     password_hash, password_salt = _hash_password(payload.password)
 
+    duplicate = HTTPException(
+        status_code=409,
+        detail="An account with this email address already exists.",
+    )
     # Check duplicate email first (gives a cleaner error than parsing DB message)
     existing = _query("SELECT id FROM users WHERE email = $1", [payload.email])
     if existing:
-        raise HTTPException(
-            status_code=409,
-            detail="An account with this email address already exists.",
-        )
+        raise duplicate
 
+    # ON CONFLICT: two sign-ups with the same email at the same moment get a clear
+    # 409 instead of a database error.
     rows = _query(
         """
         INSERT INTO users
             (role, name, email, phone, blood_group, address,
              password_hash, password_salt, city)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        ON CONFLICT (email) DO NOTHING
         RETURNING id, role, name, email, phone, blood_group, address, city
         """,
         [
@@ -360,6 +402,8 @@ def register(payload: RegisterRequest):
             payload.city,
         ],
     )
+    if not rows:
+        raise duplicate
 
     user = rows[0]
     token = _issue_token(int(user["id"]))
@@ -380,10 +424,12 @@ def login(payload: LoginRequest):
         [payload.email],
     )
 
-    # Deliberately vague error: don't reveal whether the email exists.
-    if not rows or not _verify_password(
-        payload.password, rows[0]["password_hash"], rows[0]["password_salt"]
-    ):
+    # Deliberately vague error: don't reveal whether the email exists. An unknown email
+    # still runs one full password hash, so it is not answered faster either.
+    if not rows:
+        _hash_password(payload.password, _DUMMY_SALT)
+        raise HTTPException(status_code=401, detail="Incorrect email or password.")
+    if not _verify_password(payload.password, rows[0]["password_hash"], rows[0]["password_salt"]):
         raise HTTPException(status_code=401, detail="Incorrect email or password.")
 
     row = rows[0]
@@ -455,6 +501,10 @@ def update_profile(payload: ProfileUpdate, authorization: str = Header(default="
         [user["id"], payload.name, payload.phone, group, payload.city, payload.address,
          password_hash, password_salt],
     )
+    if payload.new_password:
+        # A new password signs out every other device (e.g. a phone that was lost)
+        _query("DELETE FROM user_sessions WHERE user_id = $1 AND token_hash <> $2",
+               [user["id"], _token_hash(_bearer(authorization))])
     return {"user": _public_user(rows[0])}
 
 
@@ -464,9 +514,13 @@ def logout(authorization: str = Header(default="")):
     Remove the session token from the active-token store.
     Silently succeeds even if the token was already invalid.
     """
-    if authorization.startswith("Bearer "):
-        token = authorization[len("Bearer "):].strip()
-        _active_tokens.pop(token, None)
+    token = _bearer(authorization)
+    if token:
+        try:
+            _ensure_table()
+            _query("DELETE FROM user_sessions WHERE token_hash = $1", [_token_hash(token)])
+        except HTTPException:
+            pass  # the page signs out locally anyway
     return {"status": "logged_out"}
 
 
@@ -520,4 +574,6 @@ def upsert_volunteer(name: str, email: str, phone: str, password: str, city: str
         """,
         [name.strip(), email, phone.strip(), password_hash, password_salt, city.strip()],
     )
+    # A reset password signs the account out everywhere
+    _query("DELETE FROM user_sessions WHERE user_id = $1", [rows[0]["id"]])
     return _public_user(rows[0])

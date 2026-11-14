@@ -81,12 +81,54 @@ def test_accept_needs_consent():
 
 
 @pytest.mark.skipif(TEST_STORE == "db", reason="CSV storage only")
-def test_accepted_names_are_formula_safe():
+def test_accepted_names_are_formula_safe(monkeypatch):
+    from conftest import sign_in_as
+    sign_in_as(monkeypatch, {"id": 5, "role": "donor", "name": "=HYPERLINK(1)", "phone": "9000000003",
+                             "blood_group": "O-", "email": "x@example.com", "city": "Hyderabad"})
     req_id = add_request(2)
-    client.post(f"/api/blood-requests/{req_id}/accept", json={
-        "name": "=HYPERLINK(1)", "phone": "9000000003", "blood_group": "O-", "consent": True})
+    client.post(f"/api/blood-requests/{req_id}/accept", json={"consent": True})
     with open(main.REQUEST_RESPONSES_CSV, encoding="utf-8") as f:
         assert list(csv.DictReader(f))[0]["Donor_Name"].startswith("'=")
+
+
+DONOR = {"id": 7, "role": "donor", "name": "Real Donor", "email": "real@example.com",
+         "phone": "9111111111", "blood_group": "O+", "city": "Hyderabad", "address": "x"}
+
+
+def test_accept_uses_the_signed_in_account_not_the_form(monkeypatch):
+    """Nobody can accept in someone else's name and block that person."""
+    from conftest import sign_in_as
+    sign_in_as(monkeypatch, DONOR)
+    req_id = add_request(2)
+    r = client.post(f"/api/blood-requests/{req_id}/accept", json={
+        "name": "Someone Else", "phone": "9222222222", "blood_group": "AB-", "consent": True})
+    assert r.status_code == 200
+    row = main.read_responses()[req_id.upper()][0]
+    assert (row["Donor_Name"], row["Phone"], row["Blood_Group"]) == ("Real Donor", "9111111111", "O+")
+    assert r.json()["compatible"] is False                 # O+ cannot give to O-
+
+    sign_in_as(monkeypatch, dict(DONOR, id=8, name="Someone Else", phone="9222222222"))
+    assert client.post(f"/api/blood-requests/{req_id}/accept", json={"consent": True}).status_code == 200
+
+
+def test_request_list_says_whether_you_accepted(monkeypatch):
+    from conftest import sign_in_as
+    sign_in_as(monkeypatch, DONOR)
+    req_id = add_request(2)
+    mine = lambda: next(r for r in client.get("/api/blood-requests").json()["requests"] if r["id"] == req_id)
+    assert mine()["you_accepted"] is False
+    client.post(f"/api/blood-requests/{req_id}/accept", json={"consent": True})
+    assert mine()["you_accepted"] is True and mine()["accepted"] == 1
+
+
+def test_home_page_opens_the_app_and_unknown_pages_are_friendly():
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code == 307 and r.headers["location"] == "/app"
+    assert client.get("/favicon.ico").headers["content-type"].startswith("image/svg")
+    page = client.get("/no-such-page", headers={"Accept": "text/html"})
+    assert page.status_code == 404 and "Go to the app" in page.text
+    api = client.get("/api/no-such-thing", headers={"Accept": "text/html"})
+    assert api.status_code == 404 and api.json() == {"detail": "Not Found"}
 
 
 def test_volunteer_screens_need_a_volunteer_account_or_the_code(monkeypatch):

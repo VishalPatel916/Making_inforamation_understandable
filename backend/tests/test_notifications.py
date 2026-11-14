@@ -202,3 +202,90 @@ def test_ngo_actions_need_a_volunteer(monkeypatch):
     ok = client.post(f"/api/blood-requests/{req_id}/status", json={"status": "Closed"},
                      headers={"X-Volunteer-Token": "secret-code"})
     assert ok.status_code == 200
+
+
+# --- one "I can donate" shows up everywhere -------------------------------------------
+
+def accept_from_list(req_id, user, monkeypatch):
+    from conftest import sign_in_as
+    sign_in_as(monkeypatch, user)
+    r = client.post(f"/api/blood-requests/{req_id}/accept", json={"consent": True})
+    assert r.status_code == 200, r.text
+    from conftest import VOLUNTEER
+    sign_in_as(monkeypatch, VOLUNTEER)
+    return r.json()
+
+
+def test_accepting_from_the_request_list_updates_inbox_and_volunteer_screen(monkeypatch):
+    req_id = save_request()["request_id"]
+    accept_from_list(req_id, ACCOUNTS[0], monkeypatch)
+
+    sign_in(ACCOUNTS[0])
+    item = client.get("/api/donor/notifications").json()["notifications"][0]
+    assert item["status"] == "accepted" and item["accepted"] == 1   # the inbox agrees
+
+    rec = client.get("/api/blood-requests/records").json()["requests"][0]
+    assert rec["Status"] == "Donor accepted"
+    assert rec["Notifications"]["accepted"] == 1
+    assert [d["name"] for d in rec["Accepted_Donors"]] == ["Asha Account"]
+
+    # Answering the (now accepted) alert again is refused, and nothing is counted twice
+    r = client.post(f"/api/donor/notifications/{item['id']}/respond", json={"action": "accept"})
+    assert r.status_code == 409
+    assert len(main.read_responses()[req_id.upper()]) == 1
+
+
+def test_acceptance_without_an_alert_still_changes_the_status(monkeypatch):
+    """Someone who was not alerted (another city) accepts from the list."""
+    req_id = save_request()["request_id"]
+    accept_from_list(req_id, ACCOUNTS[1], monkeypatch)
+    rec = client.get("/api/blood-requests/records").json()["requests"][0]
+    assert rec["Status"] == "Donor accepted" and rec["Notifications"]["accepted"] == 0
+
+
+# --- patients follow their own requests ------------------------------------------------
+
+@pytest.fixture
+def owners_file(requests_csv, monkeypatch):
+    monkeypatch.setattr(main, "REQUEST_OWNERS_CSV", requests_csv.parent / "owners.csv")
+
+
+def save_as(user, monkeypatch, **overrides):
+    from conftest import sign_in_as, VOLUNTEER
+    sign_in_as(monkeypatch, user)
+    data = save_request(**overrides)
+    sign_in_as(monkeypatch, VOLUNTEER)
+    return data["request_id"]
+
+
+def test_patient_sees_their_requests_and_who_accepted_without_donor_details(owners_file, monkeypatch):
+    mine = save_as(PATIENT, monkeypatch, attendant_contact="9876501111")
+    save_as(dict(PATIENT, id=10, phone="9000000010"), monkeypatch)    # someone else's request
+    accept_from_list(mine, ACCOUNTS[0], monkeypatch)
+
+    sign_in(PATIENT)
+    data = client.get("/api/my-requests").json()
+    assert [r["id"] for r in data["requests"]] == [mine]
+    r = data["requests"][0]
+    assert r["status"] == "Donor accepted" and r["accepted"] == 1 and r["donors_notified"] == 3
+    assert r["offers"][0]["blood_group"] == "O+" and r["offers"][0]["accepted_at"]
+    # Never the donor's name, phone or email
+    text = str(data)
+    for private in ("Asha", "9000000001", "asha@example.com", "Reg1", "9800000001"):
+        assert private not in text
+
+
+def test_older_requests_are_matched_by_the_contact_number(owners_file):
+    # Saved straight into storage, like requests made before owners were recorded
+    req_id = blood_service.save_new_request(blood_service.BloodRequestFields(
+        blood_group_required="O+", units_required=1, hospital_name="X", city_district="Bengaluru",
+        attendant_contact="9000000009", required_by_date=(date.today() + timedelta(days=1)).isoformat()))
+    blood_service.save_new_request(blood_service.BloodRequestFields(
+        blood_group_required="O+", units_required=1, hospital_name="Y", city_district="Bengaluru",
+        attendant_contact="9876543210", required_by_date=(date.today() + timedelta(days=1)).isoformat()))
+    sign_in(PATIENT)
+    assert [r["id"] for r in client.get("/api/my-requests").json()["requests"]] == [req_id]
+
+
+def test_my_requests_needs_sign_in():
+    assert client.get("/api/my-requests").status_code in (401, 503)

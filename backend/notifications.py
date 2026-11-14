@@ -268,13 +268,14 @@ def counts(notes: list[dict]) -> dict:
     return c
 
 
-def effective_status(history: list[dict], notes: list[dict]) -> str:
+def effective_status(history: list[dict], notes: list[dict], accepted: int = 0) -> str:
     """Fulfilled/Closed when the NGO said so (until reopened), otherwise what the
-    donor replies say."""
+    donor replies say. `accepted` counts "I can donate" replies made outside the inbox
+    (the request list, the WhatsApp bot), which have no accepted alert row."""
     if history and history[-1]["Status"] in FINAL_STATUSES:
         return history[-1]["Status"]
     c = counts(notes)
-    if c["accepted"]:
+    if c["accepted"] or accepted:
         return "Donor accepted"
     if c["notified"]:
         return "Donors notified"
@@ -283,9 +284,9 @@ def effective_status(history: list[dict], notes: list[dict]) -> str:
     return "New"
 
 
-def request_status(request_id: str) -> str:
+def request_status(request_id: str, accepted: int = 0) -> str:
     rid = request_id.upper()
-    return effective_status(read_status_log().get(rid, []), notifications_by_request().get(rid, []))
+    return effective_status(read_status_log().get(rid, []), notifications_by_request().get(rid, []), accepted)
 
 
 def is_closed(request_id: str) -> bool:
@@ -377,6 +378,21 @@ def respond(notification_id: str, user: dict, action: str, note: str = "") -> tu
         else:
             _rewrite_csv(NOTIFICATIONS_CSV, NOTIFICATION_FIELDS, rows)
     return target, previous
+
+
+def mark_accepted_for_request(request_id: str, user: dict, note: str = "") -> Optional[dict]:
+    """A donor accepted a request from the request list: mark their alert for it (if they
+    got one) as accepted too, so the inbox and the volunteer screen show the same answer.
+    Returns the updated alert, or None when there was nothing to change."""
+    mine = next((n for n in notifications_for_user(user)
+                 if n["Request_ID"].upper() == request_id.upper()), None)
+    if mine is None or mine["Status"] == "accepted":
+        return None
+    try:
+        updated, _ = respond(mine["Notification_ID"], user, "accept", note)
+    except (NotFound, Conflict):
+        return None
+    return updated
 
 
 def whatsapp_link(phone: str, text: str) -> str:

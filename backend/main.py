@@ -24,8 +24,10 @@ import pytesseract
 
 from docx import Document
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.concurrency import run_in_threadpool
 from pdf2image import convert_from_bytes
 from PIL import Image, UnidentifiedImageError
@@ -379,11 +381,63 @@ def language_instruction(lang: str) -> str:
 # Basic routes
 # ---------------------------------------------------------------------------
 
-@app.get("/")
+@app.get("/", include_in_schema=False)
 def home():
-    return {
-        "message": "Making Information Understandable API is running!"
-    }
+    """People who open the bare address get the app, not a JSON message."""
+    return RedirectResponse("/app", status_code=307)
+
+
+# A drop of blood, used as the browser-tab icon (no image file to keep in sync)
+FAVICON_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+    '<path d="M32 4C32 4 12 28 12 42a20 20 0 0 0 40 0C52 28 32 4 32 4z" fill="#c62828"/>'
+    '<path d="M24 42a8 8 0 0 0 8 8" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>'
+    "</svg>"
+)
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+@app.get("/favicon.svg", include_in_schema=False)
+def favicon():
+    return Response(FAVICON_SVG, media_type="image/svg+xml",
+                    headers={"Cache-Control": "public, max-age=86400"})
+
+
+NOT_FOUND_PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found · Blood Warriors</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px;
+         font-family: system-ui, sans-serif; background: #fff8f6; color: #2b1b1b; }
+  @media (prefers-color-scheme: dark) { body { background: #1c1414; color: #f3e9e7; } }
+  main { max-width: 420px; text-align: center; }
+  h1 { font-size: 1.5rem; margin: 12px 0 8px; }
+  p { line-height: 1.5; margin: 6px 0; }
+  a { display: inline-block; margin-top: 18px; padding: 12px 22px; border-radius: 10px;
+      background: #c62828; color: #fff; text-decoration: none; font-weight: 600; }
+  a:focus-visible { outline: 3px solid #ff8a80; outline-offset: 3px; }
+</style></head>
+<body><main>
+  <svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true">
+    <path d="M32 4C32 4 12 28 12 42a20 20 0 0 0 40 0C52 28 32 4 32 4z" fill="#c62828"/></svg>
+  <h1>This page does not exist</h1>
+  <p lang="hi">यह पेज मौजूद नहीं है।</p>
+  <p lang="te">ఈ పేజీ లేదు.</p>
+  <a href="/app">Go to the app · ऐप खोलें · యాప్ తెరవండి</a>
+</main></body></html>"""
+
+
+@app.exception_handler(StarletteHTTPException)
+async def not_found_page(request: Request, exc: StarletteHTTPException):
+    """Unknown pages opened in a browser get a friendly page in all three languages.
+    API calls (and every other error) keep the usual JSON answer the app expects."""
+    if (exc.status_code == 404 and not request.url.path.startswith("/api/")
+            and "text/html" in request.headers.get("accept", "")):
+        return HTMLResponse(NOT_FOUND_PAGE, status_code=404)
+    return await http_exception_handler(request, exc)
 
 
 @app.get("/health")
@@ -833,7 +887,13 @@ class UrgentFlag(BaseModel):
 
 
 class StructuredExplanation(BaseModel):
-    summary: str = Field(description="2-4 short, plain sentences saying what the document means for the reader")
+    summary: str = Field(description=(
+        "What the document means for the reader, in plain words. Match the length to how much "
+        "the document says: 2-3 sentences for a short note; for a report, discharge summary or "
+        "letter with several findings, 2-3 short paragraphs separated by a blank line: (1) what "
+        "is happening and why, (2) what the main results or terms mean in everyday words, "
+        "(3) what happens next. Each paragraph 2-4 short sentences. Do not repeat the key "
+        "points word for word, and never add anything the document does not say."))
     summary_quote: str = Field(description="Exact sentence copied from the document that best supports the summary, or ''")
     warning: str = Field(description="The single most important caution or condition, starting with '⚠ ', or ''")
     warning_quote: str = Field(description="Exact sentence copied from the document that the warning comes from, or ''")
@@ -866,7 +926,9 @@ def explain_structured(request: ExplainRequest):
         "document, in the document's own language.\n\n"
         "Explain the document below for a person with limited literacy. Use "
         "short sentences and everyday words; explain difficult terms in "
-        "parentheses.\n\n"
+        "parentheses. The more the document says, the fuller the summary should "
+        "be: a short note needs a few sentences, a detailed report needs a few "
+        "short paragraphs, but never pad or guess.\n\n"
         f"Today's date is {date.today().isoformat()}. Use it to turn relative "
         "dates such as 'Wednesday' or 'tomorrow' into real dates, and to decide "
         "whether something is urgent.\n\n"
@@ -903,6 +965,9 @@ def explain_structured(request: ExplainRequest):
             )
 
         explanation = StructuredExplanation.model_validate_json(response.text)
+        # Paragraph breaks sometimes arrive as the two characters "\n" instead of a
+        # newline, or as a run of spaces: turn both into a real blank line.
+        explanation.summary = re.sub(r"(?:\\n)+| {3,}", "\n\n", explanation.summary).strip()
 
         # Follow-up questions go through /api/chat with this session.
         session_id = create_session([
@@ -952,14 +1017,21 @@ def int_or(value, default: int = 0) -> int:
 URGENCY_ORDER = {"Critical": 0, "High": 1, "Normal": 2}
 
 
-@app.get("/api/blood-requests", dependencies=[Depends(require_member)])
-def blood_requests():
+def phone10(value: str) -> str:
+    """The last 10 digits of a phone number, used to tell whether two numbers are the same."""
+    return re.sub(r"\D", "", value or "")[-10:]
+
+
+@app.get("/api/blood-requests")
+def blood_requests(user: Optional[dict] = Depends(require_member)):
     """Anonymous blood requests: open ones first (most urgent, soonest), then expired ones,
-    which the page hides unless asked. Malformed rows are skipped, not fatal."""
+    which the page hides unless asked. Malformed rows are skipped, not fatal.
+    `you_accepted` tells the signed-in person whether they already said "I can donate"."""
     rows = read_request_rows()
     accepted = read_responses()
     status_log = notifications.read_status_log()
     today = date.today()
+    my_phone = phone10((user or {}).get("phone", ""))
 
     requests_out = []
     for row in rows:
@@ -967,6 +1039,7 @@ def blood_requests():
         history = status_log.get(row["Request_ID"].upper(), [])
         if history and history[-1]["Status"] in notifications.FINAL_STATUSES:
             continue  # fulfilled or closed by Blood Warriors: donors no longer need to see it
+        replies = accepted.get(row["Request_ID"].upper(), [])
         requests_out.append({
             "id": row["Request_ID"],
             "blood_group": row["Blood_Group_Required"],
@@ -978,7 +1051,8 @@ def blood_requests():
             "state": row["State"],
             "required_by": row["Required_By_Date"],
             "expired": bool(due and due < today),
-            "accepted": len(accepted.get(row["Request_ID"].upper(), [])),
+            "accepted": len(replies),
+            "you_accepted": bool(my_phone) and any(phone10(r["Phone"]) == my_phone for r in replies),
         })
     requests_out.sort(key=lambda r: (
         r["expired"], URGENCY_ORDER.get(r["urgency"], 3), iso_date(r["required_by"]) or date.max))
@@ -1073,27 +1147,54 @@ def record_request_response(req_id: str, name: str, phone: str, blood_group: str
     return row, len(existing) + 1
 
 
+BloodGroup = Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
+
+
 class AcceptRequest(BaseModel):
-    name: str = Field(..., min_length=2, max_length=80)
-    phone: str = Field(..., min_length=8, max_length=20)
-    blood_group: Literal["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
+    # Signed-in people are always recorded with their account's name and phone; these
+    # two are only read when login is switched off (local development without a database).
+    name: str = Field(default="", max_length=80)
+    phone: str = Field(default="", max_length=20)
+    # Used when the account has no blood group (volunteer accounts)
+    blood_group: Optional[BloodGroup] = None
     role: Literal["donor", "coordinator"] = "donor"
     note: str = Field(default="", max_length=300)
     consent: bool = Field(..., description="Agreed to share name and phone with Blood Warriors")
 
 
-@app.post("/api/blood-requests/{request_id}/accept", dependencies=[Depends(require_member)])
-def accept_blood_request(request_id: str, payload: AcceptRequest, request: Request):
-    """Record that a donor (or a volunteer donating) can give blood for a request."""
+@app.post("/api/blood-requests/{request_id}/accept")
+def accept_blood_request(request_id: str, payload: AcceptRequest, request: Request,
+                         user: Optional[dict] = Depends(require_member)):
+    """Record that a donor (or a volunteer donating) can give blood for a request.
+    The name and phone come from the signed-in account, never from the form, so nobody
+    can accept in someone else's name (and block that person from accepting)."""
     rate_limit(request, "accept", ACCEPT_LIMIT_PER_HOUR)
     if not payload.consent:
         raise HTTPException(status_code=400, detail="Please agree to share your contact details with Blood Warriors.")
-    phone = re.sub(r"[^\d+]", "", payload.phone)
+
+    if user:
+        name, phone = user["name"], user["phone"]
+        account_group = (user.get("blood_group") or "").upper()
+        blood_group = account_group if account_group in BLOOD_GROUPS else payload.blood_group
+        role = "coordinator" if user["role"] == "volunteer" else "donor"
+    else:
+        name, phone, blood_group, role = payload.name.strip(), payload.phone, payload.blood_group, payload.role
+        if len(name) < 2:
+            raise HTTPException(status_code=400, detail="Please enter your name.")
+    phone = re.sub(r"[^\d+]", "", phone or "")
     if len(re.sub(r"\D", "", phone)) < 10:
-        raise HTTPException(status_code=400, detail="Please enter a valid phone number.")
+        raise HTTPException(status_code=400, detail=(
+            "Please add a valid phone number to your profile first." if user
+            else "Please enter a valid phone number."))
+    if not blood_group:
+        raise HTTPException(status_code=400, detail="Please choose your blood group.")
 
     req = open_request_or_error(request_id)
-    row, accepted = record_acceptance(req, payload.name, phone, payload.blood_group, payload.role, payload.note)
+    row, accepted = record_acceptance(req, name, phone, blood_group, role, payload.note)
+    # Keep every screen in step: the donor's alert for this request (if they got one)
+    # now says accepted too, in their inbox and on the volunteer screen.
+    if user and user["role"] == "donor":
+        notifications.mark_accepted_for_request(req["Request_ID"], user, payload.note)
     units = int_or(req.get("Units_Required"))
     return {
         "status": "accepted",
@@ -1101,7 +1202,7 @@ def accept_blood_request(request_id: str, payload: AcceptRequest, request: Reque
         "request_id": req["Request_ID"],
         "accepted": accepted,
         "units": units,
-        "compatible": blood_group_match(payload.blood_group, req["Blood_Group_Required"], req.get("Component_Required", "")),
+        "compatible": blood_group_match(blood_group, req["Blood_Group_Required"], req.get("Component_Required", "")),
         "message": "Thank you! Blood Warriors will call you to confirm the time and place.",
     }
 
@@ -1148,8 +1249,10 @@ def notify_matching_donors(req_id: str) -> Optional[dict]:
         return None
 
 
-def donor_view(n: dict, req: Optional[dict], today: date, closed_ids: Optional[set] = None) -> dict:
-    """What a donor sees: the need and the hospital, never the patient's name or phone."""
+def donor_view(n: dict, req: Optional[dict], today: date, closed_ids: Optional[set] = None,
+               accepted: int = 0) -> dict:
+    """What a donor sees: the need and the hospital, never the patient's name or phone.
+    `accepted` is how many people have said "I can donate" so far."""
     req = req or {}
     due = iso_date(req.get("Required_By_Date", ""))
     if closed_ids is None:
@@ -1173,6 +1276,7 @@ def donor_view(n: dict, req: Optional[dict], today: date, closed_ids: Optional[s
         "required_by": req.get("Required_By_Date", ""),
         "expired": bool(due and due < today),
         "closed": closed or not req,
+        "accepted": accepted,
     }
 
 
@@ -1188,8 +1292,10 @@ def donor_notifications(user: dict = Depends(require_user)):
         raise HTTPException(status_code=403, detail="Only donor accounts receive blood requests.")
     requests_by_id = {r["Request_ID"].upper(): r for r in read_request_rows()}
     closed = closed_request_ids()
+    responses = read_responses()
     today = date.today()
-    items = [donor_view(n, requests_by_id.get(n["Request_ID"].upper()), today, closed)
+    items = [donor_view(n, requests_by_id.get(n["Request_ID"].upper()), today, closed,
+                        len(responses.get(n["Request_ID"].upper(), [])))
              for n in notifications.notifications_for_user(user)]
     return {
         "notifications": items,
@@ -1228,13 +1334,99 @@ def respond_to_notification(notification_id: str, payload: DonorResponse, reques
                                         payload.note, allow_existing=True)
     return {
         "status": updated["Status"],
-        "notification": donor_view(updated, req, date.today()),
+        "notification": donor_view(updated, req, date.today(), accepted=accepted),
         "accepted": accepted,
         "units": int_or(req.get("Units_Required")),
         "message": ("Thank you! Blood Warriors will call you to confirm the time and place."
                     if payload.action == "accept" else
                     "Thanks for letting us know. Blood Warriors will ask other donors."),
     }
+
+
+# ---------------------------------------------------------------------------
+# Patients follow their own requests
+# ---------------------------------------------------------------------------
+
+# Which account made which request. A separate table (not a column on blood_requests),
+# so requests made by the WhatsApp bot and old imported rows need no change.
+REQUEST_OWNERS_CSV = Path(os.getenv("REQUEST_OWNERS_CSV", DATA_DIR / "request_owners.csv"))
+_owners_lock = threading.Lock()
+
+
+def record_owner(request_id: str, user: Optional[dict]) -> None:
+    """Remember who made a request. Never makes saving fail."""
+    if not user:
+        return
+    row = {"Request_ID": request_id, "User_ID": str(user["id"])}
+    try:
+        if db.enabled():
+            db.insert("request_owners", db.OWNER_FIELDS, [row])
+            return
+        with _owners_lock:
+            REQUEST_OWNERS_CSV.parent.mkdir(parents=True, exist_ok=True)
+            new_file = not REQUEST_OWNERS_CSV.is_file() or REQUEST_OWNERS_CSV.stat().st_size == 0
+            with REQUEST_OWNERS_CSV.open("a", encoding="utf-8", newline="") as f:
+                writer = csv.DictWriter(f, fieldnames=db.OWNER_FIELDS)
+                if new_file:
+                    writer.writeheader()
+                writer.writerow(row)
+    except Exception:
+        logger.exception("Recording the owner of %s failed", request_id)
+
+
+def request_owners() -> dict[str, str]:
+    """Request_ID (upper case) -> user id of the account that made it."""
+    if db.enabled():
+        rows = db.select("request_owners", db.OWNER_FIELDS)
+    elif REQUEST_OWNERS_CSV.is_file():
+        with REQUEST_OWNERS_CSV.open(encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+    else:
+        rows = []
+    return {(r.get("Request_ID") or "").upper(): (r.get("User_ID") or "") for r in rows}
+
+
+# What a patient sees about donors: how many said yes, their blood group and when.
+# Never a donor's name or phone: Blood Warriors connects the two sides.
+@app.get("/api/my-requests")
+def my_requests(user: dict = Depends(require_user)):
+    """The signed-in person's own blood requests, newest first, with how many donors were
+    alerted and how many accepted. Requests made before owners were recorded are matched
+    by the contact number given in the request."""
+    owners = request_owners()
+    my_id, my_phone = str(user["id"]), phone10(user.get("phone", ""))
+    responses = read_responses()
+    alerts = notifications.notifications_by_request()
+    status_log = notifications.read_status_log()
+    today = date.today()
+
+    out = []
+    for row in reversed(read_request_rows()):
+        rid = row["Request_ID"].upper()
+        owner = owners.get(rid)
+        mine = owner == my_id if owner else bool(my_phone) and phone10(row["Attendant_Contact"]) == my_phone
+        if not mine:
+            continue
+        replies = responses.get(rid, [])
+        notes = alerts.get(rid, [])
+        due = iso_date(row["Required_By_Date"])
+        out.append({
+            "id": row["Request_ID"],
+            "blood_group": row["Blood_Group_Required"],
+            "component": row["Component_Required"],
+            "units": int_or(row["Units_Required"]),
+            "urgency": row["Urgency_Level"],
+            "hospital": row["Hospital_Name"],
+            "city": row["City_District"],
+            "request_date": row["Request_Date"],
+            "required_by": row["Required_By_Date"],
+            "expired": bool(due and due < today),
+            "status": notifications.effective_status(status_log.get(rid, []), notes, len(replies)),
+            "donors_notified": len(notes),
+            "accepted": len(replies),
+            "offers": [{"blood_group": r["Blood_Group"], "accepted_at": r["Accepted_At"]} for r in replies],
+        })
+    return {"requests": out, "today": today.isoformat()}
 
 
 # ---------------------------------------------------------------------------
@@ -1603,10 +1795,10 @@ AGENT_ACTIONS_BY_ROLE = {
 }
 
 AGENT_SCREENS_BY_ROLE = {
-    "patient": ["ask_explain", "result", "source", "care", "triage", "role_select"],
+    "patient": ["ask_explain", "result", "source", "care", "triage", "my_requests"],
     "donor": ["donor_home", "ask_explain", "result", "source", "eligibility", "calculator",
-              "requests", "guide", "role_select"],
-    "coordinator": ["triage", "database", "requests", "role_select"],
+              "requests", "guide"],
+    "coordinator": ["triage", "database", "requests"],
 }
 
 MAX_AGENT_AUDIO_BYTES = 6 * 1024 * 1024  # about 3 minutes of 16 kHz WAV
@@ -1657,7 +1849,7 @@ AGENT_SCREEN_GUIDE = {
         "source = the original notice text; care = feedback and volunteer helpline; "
         "triage = request blood: the user writes who needs blood, group, units, hospital, date and "
         "phone; the app checks it for missing details (they tap Send themselves); "
-        "role_select = choose patient / donor / volunteer."
+        "my_requests = the patient's own blood requests and how many donors have accepted each."
     ),
     "donor": (
         "donor_home = donor services; ask_explain = explain a donation notice or ask a question; "
@@ -1665,14 +1857,14 @@ AGENT_SCREEN_GUIDE = {
         "eligibility = 6 yes/no questions on whether they can donate; "
         "calculator = next eligible donation date from the last donation date; "
         "requests = anonymous urgent blood requests filtered by blood group and state; "
-        "guide = what to expect before, during and after donating; role_select = choose role. "
+        "guide = what to expect before, during and after donating. "
         "On requests, the donor taps 'I can donate' themselves to accept one."
     ),
     "coordinator": (
         "triage = paste a WhatsApp/SMS blood request, analyze it into fields, follow-up "
         "questions and a broadcast card; database = saved requests filtered by blood group, "
         "urgency and city, with the donors who accepted; requests = open requests the volunteer "
-        "can accept as a donor themselves (they tap 'I can donate'); role_select = choose role."
+        "can accept as a donor themselves (they tap 'I can donate')."
     ),
 }
 
@@ -1882,7 +2074,7 @@ def list_blood_requests(
         ]
         notes = alerts.get(rid, [])
         history = status_log.get(rid, [])
-        r["Status"] = notifications.effective_status(history, notes)
+        r["Status"] = notifications.effective_status(history, notes, len(r["Accepted_Donors"]))
         r["Status_History"] = history
         r["Is_New"] = (not any(h["Updated_By"] != "system" for h in history)
                        and any(notifications.is_recent(h["Updated_At"]) for h in history[:1]))
@@ -1932,7 +2124,12 @@ def update_request_status(request_id: str, payload: StatusUpdate):
     if req is None:
         raise HTTPException(status_code=404, detail=f"Request {request_id} not found.")
     notifications.log_status(req["Request_ID"], payload.status, payload.note, by="volunteer")
-    return {"request_id": req["Request_ID"], "status": notifications.request_status(req["Request_ID"])}
+    return {"request_id": req["Request_ID"], "status": status_of(req["Request_ID"])}
+
+
+def status_of(request_id: str) -> str:
+    """The request's status, counting "I can donate" replies from every path."""
+    return notifications.request_status(request_id, len(read_responses().get(request_id.upper(), [])))
 
 
 @app.post("/api/blood-requests/{request_id}/notify", dependencies=[Depends(require_volunteer)])
@@ -1945,7 +2142,7 @@ def renotify_request(request_id: str):
     if notifications.is_closed(req["Request_ID"]):
         raise HTTPException(status_code=409, detail="This request is closed. Reopen it first.")
     result = notifications.dispatch_request(req)
-    result["status"] = notifications.request_status(req["Request_ID"])
+    result["status"] = status_of(req["Request_ID"])
     return result
 
 
@@ -1971,6 +2168,7 @@ def _save_and_card(extracted, validation, language: str, request: Request):
     """Save a complete request and rebuild its card with the real ID."""
     rate_limit(request, "save", SAVE_LIMIT_PER_HOUR)
     req_id = save_new_request(extracted)
+    record_owner(req_id, current_user_or_none(request))
     notify_matching_donors(req_id)
     return req_id, generate_action_card(req_id, extracted, validation, language)
 
@@ -2065,6 +2263,7 @@ def save_blood_request(payload: SaveRequestPayload, request: Request):
     except Exception:
         logger.exception("Saving blood request failed")
         raise HTTPException(status_code=500, detail="Failed to save request to database.")
+    record_owner(req_id, current_user_or_none(request))
     alert = notify_matching_donors(req_id) or {}
     return {
         "status": "success",

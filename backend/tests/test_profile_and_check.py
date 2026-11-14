@@ -15,12 +15,28 @@ client = TestClient(main.app)
 @pytest.fixture
 def users(monkeypatch):
     rows = []
+    sessions = {}  # token_hash -> user id (expiry is not simulated)
 
     def fake_query(sql, params=None):
         p = [None if v is None else str(v) for v in (params or [])]
         q = " ".join(sql.split())
         if q.startswith(("CREATE", "ALTER")):
             return []
+        if q.startswith("INSERT INTO user_sessions"):
+            sessions[p[0]] = p[1]
+            return []
+        if q.startswith("DELETE FROM user_sessions WHERE user_id = $1 AND token_hash <> $2"):
+            for h in [h for h, uid in sessions.items() if uid == p[0] and h != p[1]]:
+                del sessions[h]
+            return []
+        if q.startswith("DELETE FROM user_sessions WHERE token_hash = $1"):
+            sessions.pop(p[0], None)
+            return []
+        if q.startswith("DELETE FROM user_sessions"):
+            return []
+        if "FROM user_sessions s JOIN users u" in q:
+            uid = sessions.get(p[0])
+            return [u for u in rows if str(u["id"]) == uid]
         if q.startswith("SELECT id FROM users WHERE email"):
             return [{"id": u["id"]} for u in rows if u["email"] == p[0]]
         if q.startswith("INSERT INTO users"):
@@ -89,6 +105,48 @@ def test_change_password_needs_the_current_one(users):
     assert ok.status_code == 200
     assert client.post("/api/auth/login", json={"email": "ravi@example.com", "password": "password1"}).status_code == 401
     assert client.post("/api/auth/login", json={"email": "ravi@example.com", "password": "newpass12"}).status_code == 200
+
+
+def login(password="password1"):
+    r = client.post("/api/auth/login", json={"email": "ravi@example.com", "password": password})
+    assert r.status_code == 200, r.text
+    return {"Authorization": "Bearer " + r.json()["token"]}
+
+
+def test_new_password_signs_out_other_devices_but_not_this_one(users):
+    phone = register()
+    laptop = login()
+    ok = client.put("/api/auth/me", json=profile(current_password="password1", new_password="newpass12"),
+                    headers=phone)
+    assert ok.status_code == 200
+    assert client.get("/api/auth/me", headers=phone).status_code == 200
+    assert client.get("/api/auth/me", headers=laptop).status_code == 401
+
+
+def test_logout_ends_the_session(users):
+    h = register()
+    assert client.post("/api/auth/logout", headers=h).status_code == 200
+    assert client.get("/api/auth/me", headers=h).status_code == 401
+
+
+def test_unknown_email_and_wrong_password_look_the_same(users):
+    register()
+    unknown = client.post("/api/auth/login", json={"email": "nobody@example.com", "password": "password1"})
+    wrong = client.post("/api/auth/login", json={"email": "ravi@example.com", "password": "wrongpass"})
+    assert unknown.status_code == wrong.status_code == 401
+    assert unknown.json() == wrong.json()
+
+
+def test_database_errors_are_not_shown_to_users(monkeypatch):
+    class Down:
+        status_code = 500
+        text = 'ERROR: duplicate key value violates unique constraint "users_email_key"'
+
+    monkeypatch.setattr(auth.http_requests, "post", lambda *a, **k: Down())
+    with pytest.raises(auth.HTTPException) as caught:
+        auth._query("SELECT 1")
+    assert "users_email_key" not in caught.value.detail
+    assert "constraint" not in caught.value.detail
 
 
 # --- the missing-details form ----------------------------------------------------

@@ -72,14 +72,16 @@ def test_ids_stay_unique_when_saving_at_the_same_time():
 def test_full_flow_is_stored_in_the_database(database):
     r = client.post("/api/blood-requests/save", json={"fields": fields().model_dump()})
     req_id = r.json()["request_id"]
+    # The signed-in volunteer (conftest) accepts: their account's name is recorded
     assert client.post(f"/api/blood-requests/{req_id}/accept", json={
-        "name": "Asha", "phone": "9000000001", "blood_group": "O+", "consent": True}).status_code == 200
+        "blood_group": "O+", "consent": True}).status_code == 200
     client.post(f"/api/blood-requests/{req_id}/status", json={"status": "Fulfilled", "note": "done"})
     tables = {t: database.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-              for t in ("blood_requests", "request_responses", "request_status")}
-    assert tables == {"blood_requests": 1, "request_responses": 1, "request_status": 2}
+              for t in ("blood_requests", "request_responses", "request_status", "request_owners")}
+    assert tables == {"blood_requests": 1, "request_responses": 1, "request_status": 2, "request_owners": 1}
     rec = client.get("/api/blood-requests/records").json()["requests"][0]
-    assert rec["Status"] == "Fulfilled" and rec["Accepted_Donors"][0]["name"] == "Asha"
+    assert rec["Status"] == "Fulfilled" and rec["Accepted_Donors"][0]["name"] == "Test Volunteer"
+    assert rec["Accepted_Donors"][0]["role"] == "coordinator"
 
 
 def test_import_copies_the_old_csv_files_once(tmp_path):

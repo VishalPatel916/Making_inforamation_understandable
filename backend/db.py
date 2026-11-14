@@ -85,6 +85,8 @@ NOTIFICATION_FIELDS = ["Notification_ID", "Request_ID", "Donor_Key", "Donor_Name
                        "Blood_Group", "City", "Source", "Eligible_Hint", "Status", "Note",
                        "Created_At", "Responded_At"]
 STATUS_FIELDS = ["Status_ID", "Request_ID", "Status", "Note", "Updated_By", "Updated_At"]
+# Which account made a request, so a patient can follow their own requests
+OWNER_FIELDS = ["Request_ID", "User_ID"]
 
 
 def _text_columns(fields: list[str], skip: str) -> str:
@@ -114,6 +116,12 @@ SCHEMA = [
   seq BIGINT NOT NULL,
 {_text_columns(STATUS_FIELDS, "Status_ID")}
 )""",
+    """CREATE TABLE IF NOT EXISTS request_owners (
+  request_id TEXT PRIMARY KEY,
+  seq BIGINT NOT NULL,
+  user_id TEXT NOT NULL DEFAULT ''
+)""",
+    "CREATE INDEX IF NOT EXISTS request_owners_user ON request_owners (user_id)",
     "CREATE INDEX IF NOT EXISTS request_responses_request ON request_responses (request_id)",
     "CREATE INDEX IF NOT EXISTS donor_notifications_request ON donor_notifications (request_id)",
     "CREATE INDEX IF NOT EXISTS request_status_request ON request_status (request_id)",
