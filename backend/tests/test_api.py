@@ -104,3 +104,55 @@ def test_saving_is_rate_limited(monkeypatch):
                        "attendant_contact": "9876543210", "required_by_date": "today"}}
     codes = [client.post("/api/blood-requests/save", json=body).status_code for _ in range(3)]
     assert codes == [200, 200, 429]
+
+
+def test_signed_in_user_details_fill_only_what_is_missing(monkeypatch):
+    user = {"role": "patient", "name": "Sita", "phone": "+91 98765 43210", "blood_group": "O-"}
+    monkeypatch.setattr(main, "optional_user", lambda auth: user if auth == "Bearer good" else None)
+    empty = main.BloodRequestFields(units_required=2)
+
+    filled = main.fill_from_account(empty, "Bearer good")
+    assert (filled.attendant_name, filled.attendant_contact, filled.blood_group_required) == ("Sita", "9876543210", "O-")
+    assert main.fill_from_account(empty, "") == empty
+    assert main.fill_from_account(empty, "Bearer bad") == empty
+
+    named = main.BloodRequestFields(attendant_contact="9123456780", blood_group_required="B+")
+    kept = main.fill_from_account(named, "Bearer good")
+    assert (kept.attendant_name, kept.attendant_contact, kept.blood_group_required) == (None, "9123456780", "B+")
+
+
+def test_whatsapp_demo_runs_a_request_from_family_to_donor(monkeypatch):
+    fields = main.BloodRequestFields(
+        blood_group_required="B+", units_required=1, hospital_name="Rainbow Hospital",
+        city_district="Hyderabad", attendant_contact="9876543210", required_by_date=date.today().isoformat())
+    monkeypatch.setattr(main, "bot_extract_fields", lambda text: fields.model_copy())
+    monkeypatch.setattr(main, "bot_record_response", lambda req_id, donor: True)
+    client.post("/api/whatsapp-demo/reset")
+    near = {"latitude": "17.49", "longitude": "78.39"}
+
+    def say(person, text="", **extra):
+        assert client.post("/api/whatsapp-demo/send", data={"person": person, "text": text, **extra}).status_code == 200
+
+    # New people first give basic and medical details (name, age, gender, group, health questions).
+    for text in ("hi", "1", "1", "2", "Anil", "30", "1", "B+", "1", "1", "1", "1"):
+        say("donor", text)
+    say("donor", **near)
+    for text in ("1", "2", "1", "1"):  # sign up: never donated, eligible, alerts on
+        say("donor", text)
+    for text in ("hi", "1", "1", "1", "Ravi", "12", "1", "B+", "1", "1"):
+        say("patient", text)
+    say("patient", **near)
+    say("patient", "1")
+    say("patient", "B+ needed at Rainbow")
+    say("patient", "1")
+    say("volunteer", "APPROVE P1")
+
+    messages = client.get("/api/whatsapp-demo/messages").json()["messages"]
+    to = lambda person: [m["text"] for m in messages if m["person"] == person and m["from"] == "bot"]
+    assert any("New blood request P1" in t for t in to("volunteer"))
+    assert any("B+ needed" in t for t in to("donor"))
+    assert client.get("/api/whatsapp-demo/messages", params={"since": messages[-1]["id"]}).json()["messages"] == []
+    assert client.post("/api/whatsapp-demo/send", data={"person": "stranger", "text": "hi"}).status_code == 400
+
+    client.post("/api/whatsapp-demo/reset")
+    assert client.get("/api/whatsapp-demo/messages").json()["messages"] == []

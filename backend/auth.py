@@ -217,6 +217,31 @@ def _user_from_token(authorization: str) -> dict:
 # ---------------------------------------------------------------------------
 
 
+def optional_user(authorization: str) -> dict | None:
+    """The signed-in user for a Bearer token, or None when there is no valid one."""
+    try:
+        return _public_user(_user_from_token(authorization))
+    except HTTPException:
+        return None
+
+
+def find_user_by_phone(phone: str, role: str = "") -> dict | None:
+    """
+    The newest account whose phone number ends in the same 10 digits, preferring
+    accounts with `role`. The WhatsApp bot uses this to offer a user's saved details.
+    """
+    digits = re.sub(r"\D", "", phone)[-10:]
+    if len(digits) < 10:
+        return None
+    rows = _query(
+        "SELECT id, role, name, email, phone, blood_group, address FROM users "
+        "WHERE RIGHT(REGEXP_REPLACE(phone, '\\D', '', 'g'), 10) = $1 "
+        "ORDER BY (role = $2) DESC, id DESC LIMIT 1",
+        [digits, role],
+    )
+    return _public_user(rows[0]) if rows else None
+
+
 def _public_user(row: dict) -> dict:
     """Return only fields that are safe to expose to the frontend."""
     return {

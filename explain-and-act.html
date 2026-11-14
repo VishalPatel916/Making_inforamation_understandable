@@ -1099,6 +1099,8 @@ textarea.inp { min-height: 110px; }
     <button class="ic a11y" id="btnA11y" aria-label="Accessibility settings" title="Accessibility options">⚙️</button>
     <!-- Volunteer helpline link -->
     <a class="ic" id="btnVolHeader" href="#" data-helpline aria-label="Call Blood Warriors volunteer helpline" title="Talk to Volunteer">🎧</a>
+    <!-- Account: log in / create account (POST /api/auth/login, /register) -->
+    <button class="ic" id="btnAccount" aria-label="Your account" title="Account">👤</button>
     <!-- Switch Role / Profile icon -->
     <button class="ic d" id="btnRoleSwitch" aria-label="Switch role: patient, donor or volunteer" title="Switch Role">👥</button>
   </div>
@@ -1831,6 +1833,11 @@ textarea.inp { min-height: 110px; }
       <option value="hi">हिन्दी (Hindi)</option>
       <option value="te">తెలుగు (Telugu)</option>
     </select>
+
+    <label class="hide" id="cUseAccountRow" style="gap:10px;align-items:flex-start;margin:14px 0 0;font-size:14px">
+      <input type="checkbox" id="cUseAccount" checked style="width:20px;height:20px;flex:none;margin-top:2px">
+      <span id="cUseAccountText"></span>
+    </label>
   </div>
 
   <button class="cta" id="cAnalyze">🚀 Analyze &amp; Generate Action Card</button>
@@ -1946,6 +1953,58 @@ textarea.inp { min-height: 110px; }
       </label>
       <button class="cta" id="accSubmit" type="submit"></button>
     </form>
+  </div>
+</div>
+
+<!-- =======================================================================
+     ACCOUNT: LOG IN, CREATE ACCOUNT, OR SEE WHO IS SIGNED IN (backend/auth.py)
+     ======================================================================= -->
+<div class="modal-overlay hide" id="accountModal" role="dialog" aria-modal="true" aria-labelledby="acctTitle">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <b class="h" id="acctTitle" style="font-size:18px;color:var(--mar)"></b>
+      <button class="chip" id="btnCloseAccount" style="padding:4px 10px;font-size:18px" aria-label="Close">✕</button>
+    </div>
+
+    <div id="acctSignedOut">
+      <div class="action-toolbar" style="margin:12px 0 4px">
+        <button class="filter-chip" id="acctModeLogin" type="button"></button>
+        <button class="filter-chip" id="acctModeRegister" type="button"></button>
+      </div>
+      <form id="acctForm" novalidate>
+        <div id="acctRegisterFields">
+          <label class="lbl" for="acctRole" id="lblAcctRole"></label>
+          <select class="inp" id="acctRole">
+            <option value="patient" id="acctRolePatient"></option>
+            <option value="donor" id="acctRoleDonor"></option>
+          </select>
+          <label class="lbl" for="acctName" id="lblAcctName"></label>
+          <input class="inp" id="acctName" autocomplete="name" maxlength="100">
+          <label class="lbl" for="acctPhone" id="lblAcctPhone"></label>
+          <input class="inp" id="acctPhone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20">
+          <label class="lbl" for="acctGroup" id="lblAcctGroup"></label>
+          <select class="inp" id="acctGroup">
+            <option value="" id="acctGroupPick"></option>
+            <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+            <option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
+          </select>
+          <label class="lbl" for="acctAddress" id="lblAcctAddress"></label>
+          <input class="inp" id="acctAddress" autocomplete="street-address" maxlength="300">
+        </div>
+        <label class="lbl" for="acctEmail" id="lblAcctEmail"></label>
+        <input class="inp" id="acctEmail" type="email" autocomplete="email" maxlength="254">
+        <label class="lbl" for="acctPassword" id="lblAcctPassword"></label>
+        <input class="inp" id="acctPassword" type="password" maxlength="128">
+        <button class="cta" id="acctSubmit" type="submit" style="margin-top:16px"></button>
+      </form>
+    </div>
+
+    <div id="acctSignedIn" class="hide">
+      <p style="font-weight:700;margin:12px 0 4px" id="acctWho"></p>
+      <div class="field-grid" id="acctDetails"></div>
+      <div class="note g" style="margin-top:12px" id="acctUses"></div>
+      <button class="cta t" id="acctLogout" type="button" style="margin-top:12px"></button>
+    </div>
   </div>
 </div>
 
@@ -2937,7 +2996,9 @@ function api(path, options) {
   return fetch(API_BASE + path, options).then(function(res) {
     return res.json().catch(function() { return {}; }).then(function(data) {
       if (!res.ok) {
-        var err = new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. Please try again.");
+        var detail = Array.isArray(data.detail) && data.detail[0] && data.detail[0].msg
+          ? data.detail[0].msg.replace(/^Value error, /, "") : data.detail;
+        var err = new Error(typeof detail === "string" ? detail : "Something went wrong. Please try again.");
         err.status = res.status;
         throw err;
       }
@@ -2954,6 +3015,127 @@ function postJSON(path, body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body)
   });
+}
+
+/* =========================================================================
+   ACCOUNT (backend/auth.py). The server keeps tokens in memory, so a server
+   restart signs everyone out; /api/auth/me then answers 401 and we forget it.
+   ========================================================================= */
+var account = null;      // { name, phone, blood_group, role, email, address }
+var acctMode = "login";  // or "register"
+
+function authToken() { return storageGet("ea_auth_token", ""); }
+function authHeaders() {
+  var token = authToken();
+  return token ? { Authorization: "Bearer " + token } : {};
+}
+function setAccount(token, user) {
+  account = user || null;
+  try {
+    if (token) localStorage.setItem("ea_auth_token", token);
+    else localStorage.removeItem("ea_auth_token");
+  } catch (e) {}
+  renderAccount();
+}
+function loadAccount() {
+  if (!authToken()) { renderAccount(); return; }
+  api("/api/auth/me", { headers: authHeaders() }).then(function(data) {
+    account = data.user;
+    renderAccount();
+  }).catch(function(err) {
+    if (err.status === 401 || err.status === 404) setAccount("", null);
+  });
+}
+
+function renderAccount() {
+  var t = UI(), signedIn = !!account, reg = acctMode === "register";
+  $("#btnAccount").setAttribute("aria-label", t.acctTitle);
+  $("#btnAccount").title = signedIn ? t.acctWho.replace("{name}", account.name) : t.acctTitle;
+  $("#cUseAccountRow").classList.toggle("hide", !signedIn);
+  $("#cUseAccountRow").style.display = signedIn ? "flex" : "";
+  $("#cUseAccountText").textContent = t.acctUseMine;
+
+  $("#acctTitle").textContent = t.acctTitle;
+  $("#acctSignedOut").classList.toggle("hide", signedIn);
+  $("#acctSignedIn").classList.toggle("hide", !signedIn);
+  if (signedIn) {
+    $("#acctWho").textContent = t.acctWho.replace("{name}", account.name);
+    $("#acctDetails").innerHTML =
+      fieldBox(t.acctRole, account.role === "donor" ? t.acctDonor : t.acctPatient) +
+      fieldBox(t.acctGroup, account.blood_group, "var(--cri)") +
+      fieldBox(t.accPhone, account.phone, "var(--teal)") +
+      fieldBox(t.acctEmail, account.email) +
+      fieldBox(t.acctAddress, account.address);
+    $("#acctUses").textContent = t.acctUses;
+    $("#acctLogout").textContent = t.acctLogout;
+    return;
+  }
+  $("#acctModeLogin").textContent = t.acctLogin;
+  $("#acctModeRegister").textContent = t.acctRegister;
+  $("#acctModeLogin").classList.toggle("active", !reg);
+  $("#acctModeRegister").classList.toggle("active", reg);
+  $("#acctModeLogin").setAttribute("aria-pressed", String(!reg));
+  $("#acctModeRegister").setAttribute("aria-pressed", String(reg));
+  $("#acctRegisterFields").classList.toggle("hide", !reg);
+  $("#lblAcctRole").textContent = t.acctRole;
+  $("#acctRolePatient").textContent = t.acctPatient;
+  $("#acctRoleDonor").textContent = t.acctDonor;
+  $("#lblAcctName").textContent = t.acctName;
+  $("#lblAcctPhone").textContent = t.acctPhone;
+  $("#lblAcctGroup").textContent = t.acctGroup;
+  $("#acctGroupPick").textContent = t.acctGroupPick;
+  $("#lblAcctAddress").textContent = t.acctAddress;
+  $("#lblAcctEmail").textContent = t.acctEmail;
+  $("#lblAcctPassword").textContent = reg ? t.acctPasswordNew : t.acctPassword;
+  $("#acctPassword").setAttribute("autocomplete", reg ? "new-password" : "current-password");
+  $("#acctSubmit").textContent = reg ? t.acctRegister : t.acctLogin;
+}
+
+function openAccount() {
+  renderAccount();
+  $("#accountModal").classList.remove("hide");
+}
+function closeAccount() {
+  $("#accountModal").classList.add("hide");
+}
+function setAcctMode(mode) {
+  acctMode = mode;
+  renderAccount();
+}
+
+function submitAccount(e) {
+  e.preventDefault();
+  var t = UI(), btn = $("#acctSubmit"), reg = acctMode === "register";
+  if (btn.disabled) return;
+  var body = { email: $("#acctEmail").value.trim(), password: $("#acctPassword").value };
+  if (reg) {
+    body.role = $("#acctRole").value;
+    body.name = $("#acctName").value.trim();
+    body.phone = $("#acctPhone").value.trim();
+    body.blood_group = $("#acctGroup").value;
+    body.address = $("#acctAddress").value.trim();
+  }
+  for (var k in body) if (!body[k]) { toast(t.acctNeedAll); return; }
+  btn.disabled = true;
+  btn.textContent = t.acctWait;
+  postJSON(reg ? "/api/auth/register" : "/api/auth/login", body).then(function(data) {
+    $("#acctPassword").value = "";
+    setAccount(data.token, data.user);
+    closeAccount();
+    toast(t.acctWelcome.replace("{name}", data.user.name));
+  }).catch(function(err) {
+    toast(err.status === 404 ? t.acctOff : err.message);
+  }).then(function() {
+    btn.disabled = false;
+    renderAccount();
+  });
+}
+
+function logout() {
+  api("/api/auth/logout", { method: "POST", headers: authHeaders() }).catch(function() {});
+  setAccount("", null);
+  closeAccount();
+  toast(UI().acctLoggedOut);
 }
 
 // Latest backend answer: { mode, text, sessionId, explanation | answer, sources }
@@ -2976,6 +3158,29 @@ var cardRecord = null;  // record whose action card is open in the modal
 // Strings for content that is built from backend data
 var UI_TEXT = {
   en: {
+    acctTitle: "Your account",
+    acctLogin: "Log in",
+    acctRegister: "Create account",
+    acctRole: "I am a",
+    acctPatient: "Patient or family member",
+    acctDonor: "Blood donor",
+    acctName: "Full name",
+    acctPhone: "Mobile number (the one you use on WhatsApp)",
+    acctGroup: "Blood group",
+    acctGroupPick: "Choose…",
+    acctAddress: "Address (area and city)",
+    acctEmail: "Email",
+    acctPassword: "Password",
+    acctPasswordNew: "Password (at least 8 characters)",
+    acctWait: "Please wait…",
+    acctNeedAll: "Please fill in every field.",
+    acctWelcome: "Welcome, {name}!",
+    acctWho: "Signed in as {name}",
+    acctUses: "Your name, phone and blood group fill in forms for you. Message our WhatsApp bot from this number and it will offer them too.",
+    acctLogout: "Log out",
+    acctLoggedOut: "You are logged out.",
+    acctOff: "Accounts are not set up on this server yet.",
+    acctUseMine: "Use my account details (name, phone, blood group) for anything the message leaves out",
     working: "Working on it…",
     offline: "Cannot reach the server. Is the backend running?",
     needInput: "Explain a notice or ask a question first",
@@ -3095,6 +3300,29 @@ var UI_TEXT = {
     agentOpen: "Talk to the voice assistant"
   },
   hi: {
+    acctTitle: "आपका खाता",
+    acctLogin: "लॉग इन",
+    acctRegister: "खाता बनाएं",
+    acctRole: "मैं हूँ",
+    acctPatient: "मरीज़ या परिवार का सदस्य",
+    acctDonor: "रक्तदाता",
+    acctName: "पूरा नाम",
+    acctPhone: "मोबाइल नंबर (जो आप WhatsApp पर इस्तेमाल करते हैं)",
+    acctGroup: "ब्लड ग्रुप",
+    acctGroupPick: "चुनें…",
+    acctAddress: "पता (इलाका और शहर)",
+    acctEmail: "ईमेल",
+    acctPassword: "पासवर्ड",
+    acctPasswordNew: "पासवर्ड (कम से कम 8 अक्षर)",
+    acctWait: "कृपया प्रतीक्षा करें…",
+    acctNeedAll: "कृपया हर जानकारी भरें।",
+    acctWelcome: "स्वागत है, {name}!",
+    acctWho: "{name} के रूप में लॉग इन",
+    acctUses: "आपका नाम, फ़ोन और ब्लड ग्रुप फ़ॉर्म में अपने आप भर जाते हैं। इसी नंबर से हमारे WhatsApp बॉट को मैसेज करें, वह भी इन्हें इस्तेमाल करने को पूछेगा।",
+    acctLogout: "लॉग आउट",
+    acctLoggedOut: "आप लॉग आउट हो गए हैं।",
+    acctOff: "इस सर्वर पर अभी खाते चालू नहीं हैं।",
+    acctUseMine: "संदेश में जो जानकारी नहीं है, उसके लिए मेरे खाते की जानकारी (नाम, फ़ोन, ब्लड ग्रुप) इस्तेमाल करें",
     working: "काम चल रहा है…",
     offline: "सर्वर से संपर्क नहीं हो पा रहा है। क्या बैकएंड चल रहा है?",
     needInput: "पहले कोई सूचना समझाएं या प्रश्न पूछें",
@@ -3214,6 +3442,29 @@ var UI_TEXT = {
     agentOpen: "आवाज़ सहायक से बात करें"
   },
   te: {
+    acctTitle: "మీ ఖాతా",
+    acctLogin: "లాగిన్",
+    acctRegister: "ఖాతా సృష్టించండి",
+    acctRole: "నేను",
+    acctPatient: "రోగి లేదా కుటుంబ సభ్యుడు",
+    acctDonor: "రక్తదాత",
+    acctName: "పూర్తి పేరు",
+    acctPhone: "మొబైల్ నంబర్ (మీరు WhatsAppలో వాడేది)",
+    acctGroup: "బ్లడ్ గ్రూప్",
+    acctGroupPick: "ఎంచుకోండి…",
+    acctAddress: "చిరునామా (ప్రాంతం మరియు నగరం)",
+    acctEmail: "ఈమెయిల్",
+    acctPassword: "పాస్‌వర్డ్",
+    acctPasswordNew: "పాస్‌వర్డ్ (కనీసం 8 అక్షరాలు)",
+    acctWait: "దయచేసి వేచి ఉండండి…",
+    acctNeedAll: "దయచేసి అన్ని వివరాలు నింపండి.",
+    acctWelcome: "స్వాగతం, {name}!",
+    acctWho: "{name}గా లాగిన్ అయ్యారు",
+    acctUses: "మీ పేరు, ఫోన్ మరియు బ్లడ్ గ్రూప్ ఫారాల్లో ఆటోమేటిక్‌గా నిండుతాయి. ఇదే నంబర్ నుండి మా WhatsApp బాట్‌కు మెసేజ్ చేస్తే, అది కూడా వాటిని వాడాలా అని అడుగుతుంది.",
+    acctLogout: "లాగ్ అవుట్",
+    acctLoggedOut: "మీరు లాగ్ అవుట్ అయ్యారు.",
+    acctOff: "ఈ సర్వర్‌లో ఇంకా ఖాతాలు ఏర్పాటు కాలేదు.",
+    acctUseMine: "మెసేజ్‌లో లేని వివరాల కోసం నా ఖాతా వివరాలు (పేరు, ఫోన్, బ్లడ్ గ్రూప్) వాడండి",
     working: "పని జరుగుతోంది…",
     offline: "సర్వర్‌ను చేరుకోలేకపోతున్నాం. బ్యాకెండ్ నడుస్తోందా?",
     needInput: "ముందుగా ఒక నోటీసును వివరించండి లేదా ప్రశ్న అడగండి",
@@ -3680,6 +3931,7 @@ function setLanguage(idx) {
   if (SCREEN_TITLES[cur]) $("#hdSubText").textContent = screenTitle(cur);
   $("#roleBadge").textContent = (ROLE_NAMES[langCode] || ROLE_NAMES.en)[role] || "";
   renderRequests(activeFilter("bgroup"), activeFilter("city"));
+  renderAccount();
 
   storageSet("ea_lang", lang);
 }
@@ -4288,15 +4540,21 @@ function analyzeRequest(btn) {
     return;
   }
   var cardLang = $("#cCardLang").value;
+  // The login token goes only with a ticked "use my account details": it fills the gaps
+  var mine = account && $("#cUseAccount").checked ? authHeaders() : {};
   var request;
   if (triageFile) {
     var form = new FormData();
     form.append("file", triageFile);
     form.append("preferred_language", cardLang);
     form.append("auto_save_if_complete", "false");
-    request = api("/api/blood-requests/process-file", { method: "POST", body: form });
+    request = api("/api/blood-requests/process-file", { method: "POST", body: form, headers: mine });
   } else {
-    request = postJSON("/api/blood-requests/process-text", { text: text, preferred_language: cardLang, auto_save_if_complete: false });
+    request = api("/api/blood-requests/process-text", {
+      method: "POST",
+      headers: Object.assign({ "Content-Type": "application/json" }, mine),
+      body: JSON.stringify({ text: text, preferred_language: cardLang, auto_save_if_complete: false })
+    });
   }
 
   var label = btn.textContent, roleAt = role;
@@ -4670,6 +4928,7 @@ function markAccepted(id) {
   storageSet("ea_accepted", JSON.stringify(ids.slice(-200)));
 }
 function donorProfile() {
+  if (account) return { name: account.name, phone: account.phone, group: account.blood_group };
   try { return JSON.parse(storageGet("ea_donor_profile", "{}")) || {}; } catch (e) { return {}; }
 }
 
@@ -5162,6 +5421,7 @@ document.addEventListener("DOMContentLoaded", function() {
   setLanguage(lang);
   calculateNextDonationDate();
   loadRequests();
+  loadAccount();
 
   // Real helpline number from the backend (GET /api/contact) on every call link
   api("/api/contact").then(function(data) {
@@ -5509,6 +5769,12 @@ document.addEventListener("DOMContentLoaded", function() {
   });
   $("#accGroup").onchange = updateAcceptCompat;
   $("#acceptForm").onsubmit = submitAccept;
+  $("#btnAccount").onclick = openAccount;
+  $("#btnCloseAccount").onclick = closeAccount;
+  $("#acctModeLogin").onclick = function() { setAcctMode("login"); };
+  $("#acctModeRegister").onclick = function() { setAcctMode("register"); };
+  $("#acctForm").onsubmit = submitAccount;
+  $("#acctLogout").onclick = logout;
   $("#btnCloseAccept").onclick = closeAccept;
 
   /* ---------------- Voice assistant ---------------- */

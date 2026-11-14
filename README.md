@@ -184,6 +184,30 @@ Setup:
 4. In the sandbox settings set **When a message comes in** to the same `/whatsapp` URL, method
    **POST**. Restart the backend whenever the ngrok URL changes.
 
+New Twilio trial accounts cannot reply from the sandbox (error 21654, "ContentSid Required").
+In that case use Meta's WhatsApp Cloud API instead. It is free, needs no card, and its test
+number can chat with up to 5 phone numbers. When the `META_*` settings below are set, the bot
+sends and receives through Meta and ignores the Twilio ones.
+
+1. On developers.facebook.com create an app of type **Business** and add **WhatsApp**.
+2. In **WhatsApp → API Setup**, add each demo phone under **To** and confirm it with the code
+   WhatsApp sends.
+3. Add these to `backend/.env`:
+
+   ```text
+   META_WHATSAPP_TOKEN=...      # API Setup: access token (the temporary one lasts 24 hours)
+   META_PHONE_NUMBER_ID=...     # API Setup: Phone number ID, not the phone number
+   META_APP_SECRET=...          # App settings → Basic → App secret
+   META_VERIFY_TOKEN=...        # any random text, typed again in step 4
+   WHATSAPP_VOLUNTEERS=whatsapp:+91XXXXXXXXXX
+   ```
+
+4. In **WhatsApp → Configuration → Webhook** set the callback URL to
+   `https://<your-ngrok-url>/whatsapp/meta` and the verify token to `META_VERIFY_TOKEN`, then
+   subscribe to the **messages** field.
+5. From each demo phone, message the test number first. Meta only allows replies within 24 hours
+   of someone's last message, so donors and volunteers who never wrote get no alerts.
+
 The bot's first question is whether someone is a patient or a donor. It then asks for their
 location, either shared from WhatsApp or as a typed city or pincode, and names the nearest
 hospital from `backend/hospitals.csv`. Patients can pick that hospital for their request and

@@ -23,7 +23,7 @@ import secrets
 import pytesseract
 
 from docx import Document
-from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
@@ -74,17 +74,18 @@ except ImportError:
 # Same try/except so the server works from backend/ or the repo root.
 try:
     try:
-        from backend.auth import auth_router
+        from backend.auth import auth_router, find_user_by_phone, optional_user
     except ImportError:
-        from auth import auth_router
+        from auth import auth_router, find_user_by_phone, optional_user
 except RuntimeError as exc:  # no DATABASE_URL: run everything else without accounts
-    auth_router = None
+    auth_router = find_user_by_phone = optional_user = None
     logging.getLogger("uvicorn.error").warning("Login is switched off: %s", exc)
 
 try:
-    from backend import whatsapp_bot
+    from backend import whatsapp_bot, bot_profiles
 except ImportError:
     import whatsapp_bot
+    import bot_profiles
 
 # Resolve relative to this file so the server works from any working directory.
 load_dotenv(Path(__file__).resolve().parent / ".env")
@@ -1720,6 +1721,21 @@ class ProcessTextBloodRequest(BaseModel):
 PREVIEW_ID = "PREVIEW"  # the real Request_ID is only known once the request is saved
 
 
+def fill_from_account(fields: BloodRequestFields, authorization: str) -> BloodRequestFields:
+    """The page sends the login token only when the user ticks "use my account details".
+    Their name and phone then fill an empty contact, and a patient's blood group an empty group."""
+    user = optional_user(authorization) if optional_user and authorization else None
+    if not user:
+        return fields
+    fields = fields.model_copy()
+    if not fields.attendant_contact:
+        fields.attendant_contact = user["phone"]
+        fields.attendant_name = fields.attendant_name or user["name"]
+    if user["role"] == "patient" and not fields.blood_group_required:
+        fields.blood_group_required = user["blood_group"]
+    return finalize_fields(fields)
+
+
 def _save_and_card(extracted, validation, language: str, request: Request):
     """Save a complete request and rebuild its card with the real ID."""
     rate_limit(request, "save", SAVE_LIMIT_PER_HOUR)
@@ -1728,7 +1744,8 @@ def _save_and_card(extracted, validation, language: str, request: Request):
 
 
 @app.post("/api/blood-requests/process-text", response_model=ProcessBloodRequestResponse)
-def process_blood_request_text(payload: ProcessTextBloodRequest, request: Request):
+def process_blood_request_text(payload: ProcessTextBloodRequest, request: Request,
+                               authorization: str = Header(default="")):
     """
     Process informal text/WhatsApp message:
     Extracts 5 core fields, detects missing/ambiguous info, generates follow-up questions,
@@ -1740,6 +1757,7 @@ def process_blood_request_text(payload: ProcessTextBloodRequest, request: Reques
     client = get_gemini_client()
 
     extracted = extract_blood_request_from_text(payload.text, client, get_model_names())
+    extracted = fill_from_account(extracted, authorization)
     validation = validate_blood_request(extracted, payload.preferred_language)
     action_card = generate_action_card(PREVIEW_ID, extracted, validation, payload.preferred_language)
 
@@ -1764,6 +1782,7 @@ async def process_blood_request_file(
     file: UploadFile = File(...),
     preferred_language: str = Form("en"),
     auto_save_if_complete: bool = Form(False),
+    authorization: str = Header(default=""),
 ):
     """
     Process uploaded prescription slip or WhatsApp screenshot:
@@ -1778,6 +1797,7 @@ async def process_blood_request_file(
 
     # Gemini blocks: keep it off the event loop
     extracted = await run_in_threadpool(extract_blood_request_from_text, extracted_text, client, get_model_names())
+    extracted = await run_in_threadpool(fill_from_account, extracted, authorization)
     validation = validate_blood_request(extracted, preferred_language)
     action_card = generate_action_card(PREVIEW_ID, extracted, validation, preferred_language)
 
@@ -1919,6 +1939,17 @@ def bot_record_response(request_id: str, donor: dict) -> bool:
     return row is not None
 
 
+def bot_find_account(phone: str, role: str) -> Optional[dict]:
+    """The website account registered with this WhatsApp number, if accounts are on."""
+    if find_user_by_phone is None:
+        return None
+    try:
+        return find_user_by_phone(phone, role)
+    except Exception:
+        logger.warning("Account lookup for the WhatsApp bot failed")
+        return None
+
+
 def bot_forget_responses(phone: str) -> None:
     """Someone deleted their details from the bot: drop the acceptances the bot recorded for them."""
     digits = re.sub(r"\D", "", phone)[-10:]
@@ -1947,18 +1978,27 @@ def get_whatsapp_bot() -> whatsapp_bot.Bot:
     global _bot
     with _bot_lock:
         if _bot is None:
-            sandbox_number = os.environ["TWILIO_WHATSAPP_FROM"]
             volunteers = os.getenv("WHATSAPP_VOLUNTEERS", "")
+            if meta_configured():
+                send, fetch_media = whatsapp_bot.meta_send, whatsapp_bot.meta_fetch_media
+            else:
+                sandbox_number = os.environ["TWILIO_WHATSAPP_FROM"]
+                send = lambda to, text: whatsapp_bot.twilio_send(sandbox_number, to, text)
+                fetch_media = whatsapp_bot.twilio_fetch_media
             _bot = whatsapp_bot.Bot(
                 whatsapp_bot.BotServices(
-                    send=lambda to, text: whatsapp_bot.twilio_send(sandbox_number, to, text),
-                    fetch_media=whatsapp_bot.twilio_fetch_media,
+                    send=send,
+                    fetch_media=fetch_media,
                     read_document=bot_read_document,
                     transcribe=bot_transcribe,
                     extract_fields=bot_extract_fields,
                     answer=bot_answer,
                     record_response=bot_record_response,
                     forget_responses=bot_forget_responses,
+                    find_account=bot_find_account,
+                    find_profile=bot_profiles.find,
+                    save_profile=bot_profiles.save,
+                    delete_profiles=bot_profiles.delete,
                     volunteers=tuple(v.strip() for v in volunteers.split(",") if v.strip()),
                     helpline=BLOOD_WARRIORS_CONTACT["phone"],
                 ),
@@ -1966,6 +2006,11 @@ def get_whatsapp_bot() -> whatsapp_bot.Bot:
             )
             threading.Thread(target=_run_bot_timers, args=(_bot,), daemon=True).start()
         return _bot
+
+
+def meta_configured() -> bool:
+    """Meta's WhatsApp Cloud API is used when its settings are in .env; otherwise Twilio."""
+    return all(os.getenv(name) for name in ("META_WHATSAPP_TOKEN", "META_PHONE_NUMBER_ID", "META_APP_SECRET"))
 
 
 def _run_bot_timers(bot: whatsapp_bot.Bot) -> None:
@@ -1996,3 +2041,173 @@ async def whatsapp_webhook(request: Request, background: BackgroundTasks):
         form.get("Latitude", ""), form.get("Longitude", ""), form.get("MessageSid", ""),
     )
     return Response("<Response/>", media_type="application/xml")
+
+
+@app.get("/whatsapp/meta", include_in_schema=False)
+def whatsapp_meta_verify(
+    mode: str = Query("", alias="hub.mode"),
+    token: str = Query("", alias="hub.verify_token"),
+    challenge: str = Query("", alias="hub.challenge"),
+):
+    """Meta calls this once when the webhook is saved, to check it is really ours."""
+    expected = os.getenv("META_VERIFY_TOKEN", "")
+    if mode != "subscribe" or not expected or not secrets.compare_digest(token.encode(), expected.encode()):
+        raise HTTPException(status_code=403, detail="Verify token does not match META_VERIFY_TOKEN.")
+    return Response(challenge, media_type="text/plain")
+
+
+@app.post("/whatsapp/meta", include_in_schema=False)
+async def whatsapp_meta_webhook(request: Request, background: BackgroundTasks):
+    """Meta calls this for each message. Reply at once: Meta retries if we take too long."""
+    if not meta_configured():
+        raise HTTPException(status_code=503, detail="Meta WhatsApp is not configured. See backend/.env settings in the README.")
+    body = await request.body()
+    if not whatsapp_bot.valid_meta_signature(os.environ["META_APP_SECRET"], body,
+                                             request.headers.get("x-hub-signature-256", "")):
+        raise HTTPException(status_code=403, detail="This request did not come from Meta.")
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Expected JSON.")
+    for m in whatsapp_bot.meta_messages(payload):
+        background.add_task(get_whatsapp_bot().handle_message, m["sender"], m["text"], m["media_url"],
+                            m["media_type"], m["latitude"], m["longitude"], m["message_id"])
+    return {"status": "ok"}
+
+
+# ---------------------------------------------------------------------------
+# WhatsApp demo (/whatsapp-demo): the same bot in a browser, without Twilio.
+# Three demo phones (patient, donor, volunteer) share one bot, so a request can
+# go from family to volunteer to donor on one screen. Gemini is still used for
+# photos and answers; approved requests are saved like any other.
+# ---------------------------------------------------------------------------
+
+WHATSAPP_DEMO_UI = Path(__file__).resolve().parent.parent / "whatsapp-demo.html"
+DEMO_PEOPLE = {
+    "patient": "whatsapp:+919000000001",
+    "donor": "whatsapp:+919000000002",
+    "volunteer": "whatsapp:+919000000003",
+}
+DEMO_PERSON_OF = {number: person for person, number in DEMO_PEOPLE.items()}
+MAX_DEMO_MESSAGES = 2000
+
+_demo_lock = threading.Lock()
+_demo: Optional[dict] = None  # {"bot", "messages", "media", "offset", "next_id"}
+
+
+def _demo_add(person: str, sender: str, text: str = "", attachment: str = "") -> None:
+    with _demo_lock:
+        _demo["next_id"] += 1
+        _demo["messages"].append({"id": _demo["next_id"], "person": person, "from": sender,
+                                  "text": text, "attachment": attachment})
+        del _demo["messages"][:-MAX_DEMO_MESSAGES]
+
+
+def _demo_send(to: str, text: str) -> None:
+    person = DEMO_PERSON_OF.get(to)
+    if person:  # a real number can only come from a saved account; the demo never texts it
+        for part in whatsapp_bot.split_message(text):
+            _demo_add(person, "bot", part)
+
+
+def _new_demo_bot() -> whatsapp_bot.Bot:
+    store_path = DATA_DIR / "whatsapp_demo.json"
+    store_path.unlink(missing_ok=True)  # every demo starts with an empty chat
+    return whatsapp_bot.Bot(
+        whatsapp_bot.BotServices(
+            send=_demo_send,
+            fetch_media=lambda url: _demo["media"][url],
+            read_document=bot_read_document,
+            transcribe=bot_transcribe,
+            extract_fields=bot_extract_fields,
+            answer=bot_answer,
+            record_response=bot_record_response,
+            forget_responses=bot_forget_responses,
+            volunteers=(DEMO_PEOPLE["volunteer"],),
+            helpline=BLOOD_WARRIORS_CONTACT["phone"],
+            clock=lambda: time.time() + _demo["offset"],
+        ),
+        whatsapp_bot.BotStore(store_path),
+    )
+
+
+def get_demo() -> dict:
+    global _demo
+    with _demo_lock:
+        if _demo is None:
+            _demo = {"messages": [], "media": {}, "offset": 0.0, "next_id": 0}
+            _demo["bot"] = _new_demo_bot()
+            threading.Thread(target=_run_demo_timers, daemon=True).start()
+        return _demo
+
+
+def _run_demo_timers() -> None:
+    while True:
+        time.sleep(60)
+        try:
+            _demo["bot"].tick()
+        except Exception:
+            logger.exception("WhatsApp demo follow-ups failed")
+
+
+@app.get("/whatsapp-demo", include_in_schema=False)
+def whatsapp_demo_ui():
+    if not WHATSAPP_DEMO_UI.is_file():
+        raise HTTPException(status_code=404, detail="whatsapp-demo.html not found.")
+    return FileResponse(WHATSAPP_DEMO_UI, media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/whatsapp-demo/messages", dependencies=[Depends(require_volunteer)], include_in_schema=False)
+def whatsapp_demo_messages(since: int = 0):
+    demo = get_demo()
+    with _demo_lock:
+        return {"messages": [m for m in demo["messages"] if m["id"] > since],
+                "minutes_skipped": round(demo["offset"] / 60)}
+
+
+@app.post("/api/whatsapp-demo/send", dependencies=[Depends(require_volunteer)], include_in_schema=False)
+async def whatsapp_demo_send(
+    person: str = Form(...),
+    text: str = Form(""),
+    latitude: str = Form(""),
+    longitude: str = Form(""),
+    file: Optional[UploadFile] = File(None),
+):
+    if person not in DEMO_PEOPLE:
+        raise HTTPException(status_code=400, detail="Unknown demo person.")
+    demo = get_demo()
+    media_url = media_type = attachment = ""
+    if file is not None and file.filename:
+        content = await file.read()
+        if len(content) > whatsapp_bot.MAX_MEDIA_BYTES:
+            raise HTTPException(status_code=413, detail="Files over 10 MB cannot be sent on WhatsApp.")
+        media_url, media_type, attachment = f"demo://{uuid.uuid4().hex}", file.content_type or "", file.filename
+        demo["media"][media_url] = content
+    if not (text.strip() or media_url or (latitude and longitude)):
+        raise HTTPException(status_code=400, detail="Type a message, attach a file or share a location.")
+
+    shown = text.strip() or ("📍 Location" if latitude and longitude else "")
+    _demo_add(person, "me", shown, attachment)
+    # OCR and Gemini calls block: keep them off the event loop
+    await run_in_threadpool(demo["bot"].handle_message, DEMO_PEOPLE[person], text, media_url,
+                            media_type, latitude, longitude, "")
+    demo["media"].pop(media_url, None)
+    return {"status": "ok"}
+
+
+@app.post("/api/whatsapp-demo/skip", dependencies=[Depends(require_volunteer)], include_in_schema=False)
+def whatsapp_demo_skip():
+    """Move the demo clock 15 minutes on, so reminders and the next donor wave go out now."""
+    demo = get_demo()
+    demo["offset"] += whatsapp_bot.WAVE_SECONDS
+    demo["bot"].tick()
+    return {"minutes_skipped": round(demo["offset"] / 60)}
+
+
+@app.post("/api/whatsapp-demo/reset", dependencies=[Depends(require_volunteer)], include_in_schema=False)
+def whatsapp_demo_reset():
+    demo = get_demo()
+    with _demo_lock:
+        demo.update(messages=[], media={}, offset=0.0)
+    demo["bot"] = _new_demo_bot()
+    return {"status": "reset"}

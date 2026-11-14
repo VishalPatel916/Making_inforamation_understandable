@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import hmac
+import json
 from datetime import date, timedelta
 
 import pytest
@@ -33,6 +34,10 @@ class Harness:
         self.fields = bs.BloodRequestFields()
         self.document = "Patient needs blood"
         self.responses = []
+        # Unless a test says otherwise, everyone already has saved basic details (a returning user).
+        self.known_people = True
+        self.donor_group = "B+"
+        self.saved_profiles = []
         self.bot = wb.Bot(
             wb.BotServices(
                 send=lambda to, text: self.sent.append((to, text)),
@@ -46,9 +51,22 @@ class Harness:
                 hospitals=HOSPITALS,
                 helpline="1800000000",
                 clock=lambda: self.time,
+                find_profile=self._find_profile,
+                save_profile=self.saved_profiles.append,
             ),
             wb.BotStore(store_path),
         )
+
+    def _find_profile(self, phone, role):
+        if not self.known_people:
+            return None
+        if role == "patient":
+            # Blood group unknown, so the request flow is the same as before profiles existed.
+            return {"phone": phone, "role": role, "name": "Ravi Kumar", "age": 12, "gender": "male",
+                    "blood_group": "Unknown", "diagnosis": "Thalassemia", "other_conditions": "None"}
+        return {"phone": phone, "role": role, "name": "Anil", "age": 30, "gender": "male",
+                "blood_group": self.donor_group, "conditions": "None", "infections": "No",
+                "recent_events": "None", "medications": "None"}
 
     def _record(self, req_id, donor):
         self.responses.append((req_id, donor))
@@ -93,12 +111,11 @@ class Harness:
         )
 
     def register_donor(self, sender=DONOR, group="B+", location=NEAR_RAINBOW, last="2"):
+        """A donor whose basic details (name Anil, male, `group`) are already saved."""
+        self.donor_group = group
         self.start(sender)
         self.say(sender, "2")
         self.say(sender, location=location)
-        self.say(sender, "1")
-        self.say(sender, "Anil")
-        self.say(sender, group)
         self.say(sender, "1")
         self.say(sender, last)
         self.say(sender, "1")
@@ -115,6 +132,18 @@ def test_first_hi_shows_language_then_consent_then_menu(h):
     assert "OK?" in h.say(FAMILY, "1")[0]
     menu = h.say(FAMILY, "yes")[0]
     assert "I am a patient" in menu and "I am a donor" in menu and "3." not in menu
+
+
+@pytest.mark.parametrize("answer, lang", [("eng", "en"), ("Hin", "hi"), ("telgu", "te"), ("हिन्दी", "hi")])
+def test_short_language_names_are_understood(h, answer, lang):
+    h.say(FAMILY, "hi")
+    h.say(FAMILY, answer)
+    assert h.bot.store.data["conversations"][FAMILY]["lang"] == lang
+
+
+def test_unknown_language_answer_asks_again(h):
+    h.say(FAMILY, "hi")
+    assert "1. English" in h.say(FAMILY, "xyz")[0]
 
 
 def test_hindi_first_message_skips_language_menu(h):
@@ -671,3 +700,274 @@ def test_slow_calls_do_not_block_other_people(h):
     h.say(FAMILY, "2")
     h.say(FAMILY, "what does this report mean?")
     assert others_got_in == [True]
+
+
+def test_second_request_offers_saved_details_and_uses_them_only_on_yes(h):
+    h.submit_request()
+    h.fields = bs.BloodRequestFields(units_required=1, required_by_date=TODAY)
+    offer = h.say(FAMILY, "need 1 unit today")[-1]
+    assert "saved details" in offer and "Rainbow Hospital" in offer and "9876543210" in offer
+    summary = h.say(FAMILY, "1")[-1]
+    assert "B+" in summary and "Rainbow Hospital" in summary and "Is this right?" in summary
+
+
+def test_saying_no_to_saved_details_asks_for_them(h):
+    h.submit_request()
+    h.fields = bs.BloodRequestFields(units_required=1, required_by_date=TODAY)
+    h.say(FAMILY, "need 1 unit today")
+    h.say(FAMILY, "2")
+    assert "blood group" in h.say(FAMILY, "1")[-1]
+    assert h.bot.store.conversation(FAMILY)["draft"].get("hospital_name") is None
+
+
+def test_website_patient_account_fills_contact_and_blood_group(h):
+    lookups = []
+    h.bot.services.find_account = lambda phone, role: lookups.append((phone, role)) or {
+        "role": "patient", "name": "Sita", "phone": "+91 98765 00001", "blood_group": "O-"}
+    h.fields = bs.BloodRequestFields(units_required=2, hospital_name="Rainbow Hospital")
+    h.start_patient(FAMILY)
+    offer = h.say(FAMILY, "need 2 units at Rainbow")[-1]
+    assert lookups == [("+919876500001", "patient")]
+    assert "O-" in offer and "9876500001" in offer
+    h.say(FAMILY, "1")
+    assert h.bot.store.conversation(FAMILY)["draft"]["blood_group_required"] == "O-"
+
+
+def test_donor_account_blood_group_is_not_offered_for_a_patient(h):
+    h.bot.services.find_account = lambda phone, role: {
+        "role": "donor", "name": "Sita", "phone": "9876500001", "blood_group": "O-"}
+    h.fields = bs.BloodRequestFields(units_required=2)
+    h.start_patient(FAMILY)
+    offer = h.say(FAMILY, "need 2 units")[-1]
+    assert "O-" not in offer and "9876500001" in offer
+
+
+def test_donor_with_website_account_is_only_asked_what_is_missing(h):
+    h.known_people = False
+    h.bot.services.find_account = lambda phone, role: {
+        "role": "donor", "name": "Anil", "phone": "9876500002", "blood_group": "b+"}
+    h.start(DONOR)
+    first = h.say(DONOR, "2")[-1]
+    assert "How old are you" in first and "name" not in first
+    for answer in ("30", "1", "1", "1", "1"):  # age, male, no illness, no infection, nothing recent
+        h.say(DONOR, answer)
+    assert "Where are you" in h.say(DONOR, "1")[-1]  # no medicines
+    assert h.saved_profiles[-1]["name"] == "Anil" and h.saved_profiles[-1]["blood_group"] == "B+"
+    h.say(DONOR, location=NEAR_RAINBOW)
+    assert "last donate" in h.say(DONOR, "1")[-1]  # sign up: name, group, gender already known
+    h.say(DONOR, "2")
+    h.say(DONOR, "1")
+    h.say(DONOR, "1")
+    donor = h.bot.store.data["donors"][DONOR]
+    assert donor["name"] == "Anil" and donor["blood_group"] == "B+" and donor["alerts"] is True
+
+
+def new_patient(h, sender=FAMILY):
+    h.known_people = False
+    h.start(sender)
+    return h.say(sender, "1")[-1]
+
+
+def test_new_patient_is_asked_basic_and_medical_details_once(h):
+    assert "about the patient" in new_patient(h) and "full name" in h.to(FAMILY)[-1]
+    assert "How old" in h.say(FAMILY, "Ravi Kumar")[-1]
+    assert "1. Male" in h.say(FAMILY, "12")[-1]
+    assert "blood group" in h.say(FAMILY, "1")[-1]
+    assert "1. Thalassemia" in h.say(FAMILY, "B+")[-1]
+    assert "allergies" in h.say(FAMILY, "1")[-1]
+    reply = h.say(FAMILY, "1")
+    assert "saved" in reply[0] and "Where are you" in reply[-1]
+    profile = h.saved_profiles[-1]
+    assert profile == {"phone": "+919876500001", "role": "patient", "name": "Ravi Kumar", "age": 12,
+                       "gender": "male", "blood_group": "B+", "diagnosis": "Thalassemia",
+                       "other_conditions": "None", "lang": "en"}
+    h.say(FAMILY, location=NEAR_RAINBOW)
+    assert h.saved_profiles[-1]["city"] == "Hyderabad"
+
+    # Next time: no questions, just a greeting.
+    h.say(FAMILY, "menu")
+    reply = h.say(FAMILY, "1")
+    assert "Welcome back, Ravi Kumar" in reply[0] and "full name" not in " ".join(reply)
+
+
+def test_patient_details_go_into_the_request_and_blood_group_is_offered(h):
+    new_patient(h)
+    for answer in ("Ravi Kumar", "12", "1", "B+", "1", "1"):
+        h.say(FAMILY, answer)
+    h.say(FAMILY, location=NEAR_RAINBOW)
+    h.say(FAMILY, "1")
+    h.fields = bs.BloodRequestFields(units_required=2, hospital_name="Rainbow Hospital",
+                                     city_district="Hyderabad", attendant_contact="9876543210",
+                                     required_by_date=TODAY)
+    assert "B+" in h.say(FAMILY, "need 2 units at Rainbow")[-1]  # offered from the profile
+    h.say(FAMILY, "1")
+    draft = h.bot.store.conversation(FAMILY)["draft"]
+    assert draft["blood_group_required"] == "B+"
+    assert (draft["patient_first_name"], draft["age"], draft["diagnosis_reason"]) == ("Ravi", 12, "Thalassemia")
+    h.say(FAMILY, "1")
+    assert "Patient: Ravi Kumar, 12, Thalassemia" in h.to(VOLUNTEER)[-1]
+
+
+def test_unclear_profile_answers_are_asked_again(h):
+    new_patient(h)
+    h.say(FAMILY, "Ravi")
+    assert "How old" in h.say(FAMILY, "very young")[-1]
+    assert "1. Male" in h.say(FAMILY, "twelve 12")[-1]
+
+
+def test_typed_condition_is_kept_as_written(h):
+    new_patient(h)
+    for answer in ("Ravi", "12", "2", "0"):  # female, blood group not known
+        h.say(FAMILY, answer)
+    h.say(FAMILY, "aplastic anaemia")
+    h.say(FAMILY, "peanut allergy")
+    profile = h.saved_profiles[-1]
+    assert (profile["gender"], profile["blood_group"]) == ("female", "Unknown")
+    assert (profile["diagnosis"], profile["other_conditions"]) == ("aplastic anaemia", "peanut allergy")
+
+
+def test_donor_who_reports_an_infection_is_not_signed_up_for_alerts(h):
+    h.known_people = False
+    h.start(DONOR)
+    h.say(DONOR, "2")
+    for answer in ("Anil", "30", "1", "B+", "1", "2", "1", "1"):  # infection question: 2 = yes
+        h.say(DONOR, answer)
+    assert h.saved_profiles[-1]["infections"] == "Yes"
+    h.say(DONOR, location=NEAR_RAINBOW)
+    assert "may not be able to donate" in h.say(DONOR, "1")[0]
+    donor = h.bot.store.data["donors"][DONOR]
+    assert donor["eligible"] is False and donor["alerts"] is False
+
+
+def test_donor_who_does_not_know_their_group_is_asked_at_sign_up(h):
+    h.donor_group = "Unknown"
+    h.start(DONOR)
+    h.say(DONOR, "2")
+    h.say(DONOR, location=NEAR_RAINBOW)
+    assert "blood group" in h.say(DONOR, "1")[-1]
+    assert "last donate" in h.say(DONOR, "O+")[-1]  # gender is known, so it is not asked
+    assert h.saved_profiles[-1]["blood_group"] == "O+"
+
+
+def test_profile_database_failure_still_lets_people_continue(h):
+    def broken(*args):
+        raise RuntimeError("Neon is down")
+    h.bot.services.find_profile = broken
+    h.bot.services.save_profile = broken
+    h.start(FAMILY)
+    assert "full name" in h.say(FAMILY, "1")[-1]
+    for answer in ("Ravi", "12", "1", "B+", "1"):
+        h.say(FAMILY, answer)
+    assert "Where are you" in h.say(FAMILY, "1")[-1]
+    assert h.bot.store.data["profiles"][f"patient:{FAMILY}"]["name"] == "Ravi"
+
+
+def test_delete_removes_saved_profiles_here_and_in_the_database(h):
+    deleted = []
+    h.bot.services.delete_profiles = deleted.append
+    h.start_patient(FAMILY)
+    assert f"patient:{FAMILY}" in h.bot.store.data["profiles"]
+    h.say(FAMILY, "delete")
+    h.say(FAMILY, "1")
+    assert f"patient:{FAMILY}" not in h.bot.store.data["profiles"]
+    assert deleted == ["+919876500001"]
+
+
+def test_delete_forgets_saved_details(h):
+    h.submit_request()
+    h.say(FAMILY, "delete")
+    h.say(FAMILY, "1")
+    h.fields = bs.BloodRequestFields(units_required=1)
+    h.start_patient(FAMILY)
+    assert "saved details" not in h.say(FAMILY, "need 1 unit")[-1]
+
+
+@pytest.fixture
+def meta_env(monkeypatch):
+    monkeypatch.setenv("META_WHATSAPP_TOKEN", "token")
+    monkeypatch.setenv("META_PHONE_NUMBER_ID", "123")
+    monkeypatch.setenv("META_APP_SECRET", "secret")
+    monkeypatch.setenv("META_VERIFY_TOKEN", "verify-me")
+
+
+def meta_payload(*messages):
+    return {"object": "whatsapp_business_account",
+            "entry": [{"changes": [{"value": {"messages": list(messages), "statuses": []}}]}]}
+
+
+def test_meta_webhook_verification(meta_env):
+    client = TestClient(main.app)
+    ok = client.get("/whatsapp/meta", params={"hub.mode": "subscribe", "hub.verify_token": "verify-me",
+                                              "hub.challenge": "12345"})
+    assert ok.status_code == 200 and ok.text == "12345"
+    wrong = client.get("/whatsapp/meta", params={"hub.mode": "subscribe", "hub.verify_token": "nope",
+                                                 "hub.challenge": "12345"})
+    assert wrong.status_code == 403
+
+
+def test_meta_webhook_checks_signature_and_passes_messages_on(meta_env, monkeypatch):
+    seen = []
+
+    class FakeBot:
+        def handle_message(self, *args):
+            seen.append(args)
+
+    monkeypatch.setattr(main, "get_whatsapp_bot", lambda: FakeBot())
+    body = json.dumps(meta_payload(
+        {"from": "919876500001", "id": "wamid.1", "type": "text", "text": {"body": "hi"}},
+        {"from": "919876500001", "id": "wamid.2", "type": "image", "image": {"id": "M1", "mime_type": "image/jpeg"}},
+        {"from": "919876500001", "id": "wamid.3", "type": "location", "location": {"latitude": 17.49, "longitude": 78.39}},
+        {"from": "919876500001", "id": "wamid.4", "type": "sticker", "sticker": {"id": "S1"}},
+    )).encode()
+    client = TestClient(main.app)
+    assert client.post("/whatsapp/meta", content=body, headers={"X-Hub-Signature-256": "sha256=bad"}).status_code == 403
+
+    signature = "sha256=" + hmac.new(b"secret", body, hashlib.sha256).hexdigest()
+    response = client.post("/whatsapp/meta", content=body,
+                           headers={"X-Hub-Signature-256": signature, "Content-Type": "application/json"})
+    assert response.status_code == 200
+    assert seen == [
+        (FAMILY, "hi", "", "", "", "", "wamid.1"),
+        (FAMILY, "", "meta:M1", "image/jpeg", "", "", "wamid.2"),
+        (FAMILY, "", "", "", "17.49", "78.39", "wamid.3"),
+    ]
+
+
+def test_meta_send_posts_each_part_without_the_plus(meta_env, monkeypatch):
+    calls = []
+
+    class Ok:
+        ok = True
+
+    monkeypatch.setattr(wb.requests, "post", lambda url, **kw: calls.append((url, kw)) or Ok())
+    wb.meta_send(FAMILY, "line\n" * 1000)
+    assert len(calls) > 1
+    url, kw = calls[0]
+    assert url.endswith("/123/messages") and kw["headers"]["Authorization"] == "Bearer token"
+    assert kw["json"]["to"] == "919876500001" and kw["json"]["type"] == "text"
+
+
+def test_meta_media_is_fetched_by_id(meta_env, monkeypatch):
+    class Reply:
+        def __init__(self, data=None, content=b""):
+            self._data, self.content = data, content
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self._data
+
+    urls = []
+
+    def fake_get(url, **kw):
+        urls.append(url)
+        if url.endswith("/M1"):
+            return Reply({"url": "https://lookaside.example/file?id=M1", "file_size": 5})
+        return Reply(content=b"photo")
+
+    monkeypatch.setattr(wb.requests, "get", fake_get)
+    assert wb.meta_fetch_media("meta:M1") == b"photo"
+    assert urls[-1] == "https://lookaside.example/file?id=M1"
+    with pytest.raises(ValueError):
+        wb.meta_fetch_media("https://elsewhere.example/x")

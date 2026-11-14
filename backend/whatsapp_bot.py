@@ -61,6 +61,8 @@ REQUIRED_FIELDS = (
     "attendant_contact",
     "required_by_date",
 )
+# Kept after a request so the next one can reuse them: thalassemia families ask again and again.
+SAVED_FIELDS = ("blood_group_required", "hospital_name", "city_district", "attendant_contact")
 
 TEXT = {
     "en": {
@@ -102,6 +104,8 @@ TEXT = {
         "ask_request": "Send a photo of the doctor's slip, or type or speak the details.",
         "understood": "I understood:\n{summary}\n\nIs this right?\n1. Yes\n2. Change something",
         "ask_change": "What should I change? For example: 3 units, or Apollo Hospital.",
+        "use_saved": "Use your saved details?\n{summary}\n\n1. Yes\n2. No",
+        "use_account": "We found your Blood Warriors account:\n- Name: {name}\n- Blood group: {group}\n\nUse these details?\n1. Yes\n2. No",
         "nothing_found": "I could not find any blood request details in that.",
         "blood_group_required": "Which blood group is needed? For example: B+ or O-",
         "conflict": "I see more than one blood group ({options}). Which one is correct?",
@@ -129,6 +133,24 @@ TEXT = {
         "alert_yes": "Thank you! A volunteer will call you with the time and place.",
         "alert_no": "Thank you for replying.",
         "alert_closed": "Thank you, but this request is closed or you have already replied.",
+        "welcome_back": "Welcome back, {name}.",
+        "profile_intro_patient": "First, a few details about the patient. This takes a minute.",
+        "profile_intro_donor": "First, a few details about you. This takes a minute.",
+        "profile_saved": "Thank you, your details are saved.",
+        "p_name": "What is the patient's full name?",
+        "d_name": "What is your full name?",
+        "p_age": "How old is the patient? Send a number.",
+        "d_age": "How old are you? Send a number.",
+        "p_gender": "Is the patient:\n1. Male\n2. Female\n3. Other",
+        "d_gender": "Are you:\n1. Male\n2. Female\n3. Other",
+        "p_group": "What is the patient's blood group? For example: B+ or O-\nIf you do not know, send 0.",
+        "d_group": "What is your blood group? For example: B+ or O-\nIf you do not know, send 0.",
+        "p_condition": "What is the patient's main health condition?\n1. Thalassemia\n2. Sickle cell disease\n3. Cancer or chemotherapy\nOr type it.",
+        "p_other": "Any other health problems or allergies?\n1. None\nOr type them.",
+        "d_conditions": "Do you have a long-term illness such as heart disease, diabetes on insulin, epilepsy or cancer?\n1. No\nOr type which one.",
+        "d_infections": "Have you ever tested positive for HIV, hepatitis B or C, or syphilis?\n1. No\n2. Yes",
+        "d_recent": "In the last 6 months, have you had surgery, a tattoo or piercing, malaria, jaundice or a serious illness?\n1. No\nOr type what.",
+        "d_meds": "Do you take any medicines regularly?\n1. No\nOr type which.",
         "thanks_donated": "Thank you for donating. You may be able to donate again after {date}.",
         "ask_explain": "Send a photo of your report, or type your question.",
         "explain_more": "This is not medical advice. Please ask your doctor.\n\nSend another report or question, or type *menu*.",
@@ -172,6 +194,8 @@ TEXT = {
         "ask_request": "डॉक्टर की पर्ची की फ़ोटो भेजें, या विवरण लिखें या बोलकर भेजें।",
         "understood": "मैंने यह समझा:\n{summary}\n\nक्या यह सही है?\n1. हाँ\n2. कुछ बदलना है",
         "ask_change": "क्या बदलना है? जैसे: 3 यूनिट, या अपोलो अस्पताल।",
+        "use_saved": "क्या आपकी सेव की हुई जानकारी इस्तेमाल करें?\n{summary}\n\n1. हाँ\n2. नहीं",
+        "use_account": "हमें आपका ब्लड वॉरियर्स खाता मिला:\n- नाम: {name}\n- ब्लड ग्रुप: {group}\n\nक्या यही जानकारी इस्तेमाल करें?\n1. हाँ\n2. नहीं",
         "nothing_found": "मुझे इसमें रक्त अनुरोध का कोई विवरण नहीं मिला।",
         "blood_group_required": "कौन सा ब्लड ग्रुप चाहिए? जैसे: B+ या O-",
         "conflict": "मुझे एक से ज़्यादा ब्लड ग्रुप दिखे ({options})। सही कौन सा है?",
@@ -199,6 +223,24 @@ TEXT = {
         "alert_yes": "धन्यवाद! एक स्वयंसेवक समय और जगह बताने के लिए आपको कॉल करेगा।",
         "alert_no": "जवाब देने के लिए धन्यवाद।",
         "alert_closed": "धन्यवाद, लेकिन यह अनुरोध बंद हो चुका है या आप पहले ही जवाब दे चुके हैं।",
+        "welcome_back": "फिर से स्वागत है, {name}।",
+        "profile_intro_patient": "पहले मरीज़ के बारे में कुछ जानकारी। इसमें एक मिनट लगेगा।",
+        "profile_intro_donor": "पहले आपके बारे में कुछ जानकारी। इसमें एक मिनट लगेगा।",
+        "profile_saved": "धन्यवाद, आपकी जानकारी सेव हो गई है।",
+        "p_name": "मरीज़ का पूरा नाम क्या है?",
+        "d_name": "आपका पूरा नाम क्या है?",
+        "p_age": "मरीज़ की उम्र कितनी है? एक संख्या भेजें।",
+        "d_age": "आपकी उम्र कितनी है? एक संख्या भेजें।",
+        "p_gender": "मरीज़ हैं:\n1. पुरुष\n2. महिला\n3. अन्य",
+        "d_gender": "आप हैं:\n1. पुरुष\n2. महिला\n3. अन्य",
+        "p_group": "मरीज़ का ब्लड ग्रुप क्या है? जैसे: B+ या O-\nपता नहीं हो तो 0 भेजें।",
+        "d_group": "आपका ब्लड ग्रुप क्या है? जैसे: B+ या O-\nपता नहीं हो तो 0 भेजें।",
+        "p_condition": "मरीज़ की मुख्य बीमारी क्या है?\n1. थैलेसीमिया\n2. सिकल सेल रोग\n3. कैंसर या कीमोथेरेपी\nया लिखकर भेजें।",
+        "p_other": "कोई और स्वास्थ्य समस्या या एलर्जी?\n1. कोई नहीं\nया लिखकर भेजें।",
+        "d_conditions": "क्या आपको कोई लंबी बीमारी है, जैसे दिल की बीमारी, इंसुलिन वाली डायबिटीज़, मिर्गी या कैंसर?\n1. नहीं\nया लिखें कौन सी।",
+        "d_infections": "क्या आप कभी HIV, हेपेटाइटिस B या C, या सिफलिस में पॉज़िटिव पाए गए हैं?\n1. नहीं\n2. हाँ",
+        "d_recent": "पिछले 6 महीनों में क्या आपकी सर्जरी हुई, टैटू या पियर्सिंग करवाई, या मलेरिया, पीलिया या कोई गंभीर बीमारी हुई?\n1. नहीं\nया लिखें क्या।",
+        "d_meds": "क्या आप रोज़ कोई दवा लेते हैं?\n1. नहीं\nया लिखें कौन सी।",
         "thanks_donated": "रक्तदान के लिए धन्यवाद। आप शायद {date} के बाद फिर रक्तदान कर सकते हैं।",
         "ask_explain": "अपनी रिपोर्ट की फ़ोटो भेजें या अपना सवाल लिखें।",
         "explain_more": "यह चिकित्सीय सलाह नहीं है। कृपया अपने डॉक्टर से पूछें।\n\nदूसरी रिपोर्ट या सवाल भेजें, या *menu* लिखें।",
@@ -242,6 +284,8 @@ TEXT = {
         "ask_request": "డాక్టర్ చీటీ ఫోటో పంపండి, లేదా వివరాలు టైప్ చేయండి లేదా మాట్లాడి పంపండి.",
         "understood": "నాకు అర్థమైనది:\n{summary}\n\nఇది సరైనదేనా?\n1. అవును\n2. మార్చాలి",
         "ask_change": "ఏమి మార్చాలి? ఉదాహరణకు: 3 యూనిట్లు, లేదా అపోలో ఆసుపత్రి.",
+        "use_saved": "మీ సేవ్ చేసిన వివరాలు వాడాలా?\n{summary}\n\n1. అవును\n2. కాదు",
+        "use_account": "మీ బ్లడ్ వారియర్స్ ఖాతా దొరికింది:\n- పేరు: {name}\n- బ్లడ్ గ్రూప్: {group}\n\nఈ వివరాలు వాడాలా?\n1. అవును\n2. కాదు",
         "nothing_found": "ఇందులో రక్త అభ్యర్థన వివరాలు కనిపించలేదు.",
         "blood_group_required": "ఏ బ్లడ్ గ్రూప్ కావాలి? ఉదాహరణకు: B+ లేదా O-",
         "conflict": "ఒకటి కంటే ఎక్కువ బ్లడ్ గ్రూపులు కనిపించాయి ({options}). ఏది సరైనది?",
@@ -269,6 +313,24 @@ TEXT = {
         "alert_yes": "ధన్యవాదాలు! సమయం మరియు స్థలం చెప్పడానికి ఒక వాలంటీర్ కాల్ చేస్తారు.",
         "alert_no": "స్పందించినందుకు ధన్యవాదాలు.",
         "alert_closed": "ధన్యవాదాలు, కానీ ఈ అభ్యర్థన ముగిసింది లేదా మీరు ఇప్పటికే స్పందించారు.",
+        "welcome_back": "మళ్ళీ స్వాగతం, {name}.",
+        "profile_intro_patient": "ముందుగా రోగి గురించి కొన్ని వివరాలు. ఇది ఒక నిమిషం పడుతుంది.",
+        "profile_intro_donor": "ముందుగా మీ గురించి కొన్ని వివరాలు. ఇది ఒక నిమిషం పడుతుంది.",
+        "profile_saved": "ధన్యవాదాలు, మీ వివరాలు సేవ్ అయ్యాయి.",
+        "p_name": "రోగి పూర్తి పేరు ఏమిటి?",
+        "d_name": "మీ పూర్తి పేరు ఏమిటి?",
+        "p_age": "రోగి వయస్సు ఎంత? ఒక సంఖ్య పంపండి.",
+        "d_age": "మీ వయస్సు ఎంత? ఒక సంఖ్య పంపండి.",
+        "p_gender": "రోగి:\n1. పురుషుడు\n2. స్త్రీ\n3. ఇతరులు",
+        "d_gender": "మీరు:\n1. పురుషుడు\n2. స్త్రీ\n3. ఇతరులు",
+        "p_group": "రోగి బ్లడ్ గ్రూప్ ఏమిటి? ఉదాహరణ: B+ లేదా O-\nతెలియకపోతే 0 పంపండి.",
+        "d_group": "మీ బ్లడ్ గ్రూప్ ఏమిటి? ఉదాహరణ: B+ లేదా O-\nతెలియకపోతే 0 పంపండి.",
+        "p_condition": "రోగి ప్రధాన ఆరోగ్య సమస్య ఏమిటి?\n1. థలసేమియా\n2. సికిల్ సెల్ వ్యాధి\n3. క్యాన్సర్ లేదా కీమోథెరపీ\nలేదా టైప్ చేయండి.",
+        "p_other": "ఇంకేమైనా ఆరోగ్య సమస్యలు లేదా అలర్జీలు ఉన్నాయా?\n1. ఏమీ లేవు\nలేదా టైప్ చేయండి.",
+        "d_conditions": "మీకు గుండె జబ్బు, ఇన్సులిన్ వాడే మధుమేహం, మూర్ఛ లేదా క్యాన్సర్ వంటి దీర్ఘకాలిక వ్యాధి ఉందా?\n1. లేదు\nలేదా ఏదో టైప్ చేయండి.",
+        "d_infections": "మీకు ఎప్పుడైనా HIV, హెపటైటిస్ B లేదా C, లేదా సిఫిలిస్ పాజిటివ్ వచ్చిందా?\n1. లేదు\n2. అవును",
+        "d_recent": "గత 6 నెలల్లో మీకు శస్త్రచికిత్స, టాటూ లేదా పియర్సింగ్, మలేరియా, కామెర్లు లేదా తీవ్రమైన అనారోగ్యం జరిగిందా?\n1. లేదు\nలేదా ఏమిటో టైప్ చేయండి.",
+        "d_meds": "మీరు రోజూ ఏమైనా మందులు వాడుతున్నారా?\n1. లేదు\nలేదా ఏవో టైప్ చేయండి.",
         "thanks_donated": "రక్తదానం చేసినందుకు ధన్యవాదాలు. మీరు {date} తర్వాత మళ్ళీ చేయగలరు అనిపిస్తోంది.",
         "ask_explain": "మీ రిపోర్ట్ ఫోటో పంపండి లేదా మీ ప్రశ్న టైప్ చేయండి.",
         "explain_more": "ఇది వైద్య సలహా కాదు. దయచేసి మీ డాక్టర్‌ను అడగండి.\n\nమరో రిపోర్ట్ లేదా ప్రశ్న పంపండి, లేదా *menu* అని పంపండి.",
@@ -375,6 +437,52 @@ def valid_mobile(value) -> Optional[str]:
     return phone if phone and re.fullmatch(r"[6-9]\d{9}", phone) else None
 
 
+# Basic details asked once per phone number and role, then kept (see Bot._choose_role).
+# Each field maps to its question's TEXT key.
+PROFILE_QUESTIONS = {
+    "patient": {"name": "p_name", "age": "p_age", "gender": "p_gender", "blood_group": "p_group",
+                "diagnosis": "p_condition", "other_conditions": "p_other"},
+    "donor": {"name": "d_name", "age": "d_age", "gender": "d_gender", "blood_group": "d_group",
+              "conditions": "d_conditions", "infections": "d_infections", "recent_events": "d_recent",
+              "medications": "d_meds"},
+}
+GENDER_WORDS = {
+    "male": {"1", "male", "m", "man", "boy", "पुरुष", "purush", "ladka", "పురుషుడు", "magavadu"},
+    "female": {"2", "female", "f", "woman", "girl", "महिला", "स्त्री", "mahila", "ladki", "స్త్రీ", "aadadi"},
+    "other": {"3", "other", "others", "अन्य", "ఇతరులు"},
+}
+UNKNOWN_WORDS = {"0", "unknown", "dont know", "don't know", "do not know", "not sure", "pata nahi",
+                 "पता नहीं", "नहीं पता", "తెలియదు"}
+DIAGNOSES = {"1": "Thalassemia", "2": "Sickle cell disease", "3": "Cancer or chemotherapy"}
+
+
+def parse_profile_answer(name: str, text: str):
+    """The value for one profile question, or None if the answer does not fit."""
+    answer = word(text)
+    if name == "name":
+        typed = text.strip()
+        return typed[:80] if len(typed) >= 2 and not typed.isdigit() else None
+    if name == "age":
+        found = re.search(r"\d{1,3}", text)
+        return int(found.group()) if found and 0 < int(found.group()) <= 120 else None
+    if name == "gender":
+        return next((gender for gender, words in GENDER_WORDS.items() if answer in words), None)
+    if name == "blood_group":
+        return "Unknown" if answer in UNKNOWN_WORDS else bs.normalize_blood_group(text)
+    if name == "diagnosis":
+        return DIAGNOSES.get(answer) or (text.strip()[:200] if len(text.strip()) >= 2 else None)
+    if name == "infections":  # "1. No  2. Yes": check the numbers first, since "1" also means yes elsewhere
+        if answer == "1":
+            return "No"
+        if answer == "2":
+            return "Yes"
+        return "Yes" if is_yes(text) else "No" if is_no(text) else None
+    # Free-text medical questions: "1. None / No, or type it"
+    if answer == "1" or is_no(text):
+        return "None"
+    return text.strip()[:200] if len(text.strip()) >= 2 else None
+
+
 def next_donation_date(donor: dict) -> Optional[str]:
     if not donor.get("last_donation"):
         return None
@@ -479,7 +587,12 @@ def twilio_send(sender_id: str, to: str, body: str) -> None:
             timeout=20,
         )
         if not response.ok:
-            logger.warning("Twilio send failed with status %s", response.status_code)
+            try:
+                error = response.json()
+            except ValueError:
+                error = {}
+            logger.warning("Twilio send failed with status %s: error %s, %s", response.status_code,
+                           error.get("code"), error.get("message"))
 
 
 def twilio_fetch_media(url: str) -> bytes:
@@ -488,6 +601,92 @@ def twilio_fetch_media(url: str) -> bytes:
     response = requests.get(
         url, auth=(os.environ["TWILIO_ACCOUNT_SID"], os.environ["TWILIO_AUTH_TOKEN"]), timeout=30
     )
+    response.raise_for_status()
+    if len(response.content) > MAX_MEDIA_BYTES:
+        raise ValueError("Media is too large")
+    return response.content
+
+
+# ---------------------------------------------------------------------------
+# Talking to Meta (WhatsApp Cloud API): free test number, no Twilio account needed
+# ---------------------------------------------------------------------------
+
+META_MEDIA_PREFIX = "meta:"
+
+
+def meta_api() -> str:
+    return f"https://graph.facebook.com/{os.getenv('META_GRAPH_VERSION', 'v23.0')}"
+
+
+def valid_meta_signature(app_secret: str, body: bytes, signature: str) -> bool:
+    """Meta signs the raw request body with the app secret (X-Hub-Signature-256)."""
+    expected = "sha256=" + hmac.new(app_secret.encode(), body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, signature or "")
+
+
+def meta_messages(payload: dict) -> list[dict]:
+    """The incoming messages in a webhook call, as handle_message arguments.
+    Delivery and read receipts come through the same webhook and are skipped."""
+    found = []
+    for entry in payload.get("entry") or []:
+        for change in entry.get("changes") or []:
+            for status in (change.get("value") or {}).get("statuses") or []:
+                if status.get("status") == "failed":
+                    for error in status.get("errors") or [{}]:
+                        logger.warning("Meta could not deliver a message: error %s, %s", error.get("code"),
+                                       (error.get("error_data") or {}).get("details") or error.get("title"))
+            for message in (change.get("value") or {}).get("messages") or []:
+                kind = message.get("type")
+                item = {"sender": f"whatsapp:+{message.get('from', '')}", "text": "", "media_url": "",
+                        "media_type": "", "latitude": "", "longitude": "", "message_id": message.get("id", "")}
+                if kind == "text":
+                    item["text"] = (message.get("text") or {}).get("body", "")
+                elif kind in ("image", "document", "audio"):
+                    media = message.get(kind) or {}
+                    item["text"] = media.get("caption", "")
+                    item["media_url"] = META_MEDIA_PREFIX + media.get("id", "")
+                    item["media_type"] = media.get("mime_type", "")
+                elif kind == "location":
+                    location = message.get("location") or {}
+                    item["latitude"], item["longitude"] = str(location.get("latitude", "")), str(location.get("longitude", ""))
+                elif kind == "button":
+                    item["text"] = (message.get("button") or {}).get("text", "")
+                else:
+                    continue  # stickers, reactions, contacts: nothing the bot can act on
+                found.append(item)
+    return found
+
+
+def meta_send(to: str, body: str) -> None:
+    headers = {"Authorization": f"Bearer {os.environ['META_WHATSAPP_TOKEN']}"}
+    for part in split_message(body):
+        response = requests.post(
+            f"{meta_api()}/{os.environ['META_PHONE_NUMBER_ID']}/messages",
+            headers=headers,
+            json={"messaging_product": "whatsapp", "to": to.removeprefix("whatsapp:").lstrip("+"),
+                  "type": "text", "text": {"body": part}},
+            timeout=20,
+        )
+        if not response.ok:
+            try:
+                error = response.json().get("error") or {}
+            except ValueError:
+                error = {}
+            # 131047: they have not written to the bot in the last 24 hours, so Meta allows only templates
+            logger.warning("Meta send failed with status %s: error %s, %s", response.status_code,
+                           error.get("code"), error.get("message"))
+
+
+def meta_fetch_media(url: str) -> bytes:
+    if not url.startswith(META_MEDIA_PREFIX):
+        raise ValueError("Media did not come from Meta")
+    headers = {"Authorization": f"Bearer {os.environ['META_WHATSAPP_TOKEN']}"}
+    info = requests.get(f"{meta_api()}/{url.removeprefix(META_MEDIA_PREFIX)}", headers=headers, timeout=20)
+    info.raise_for_status()
+    details = info.json()
+    if int(details.get("file_size") or 0) > MAX_MEDIA_BYTES:
+        raise ValueError("Media is too large")
+    response = requests.get(details["url"], headers=headers, timeout=30)
     response.raise_for_status()
     if len(response.content) > MAX_MEDIA_BYTES:
         raise ValueError("Media is too large")
@@ -505,7 +704,8 @@ class BotStore:
         self.path = Path(path)
         self.lock = threading.RLock()
         self._sender_locks: dict[str, threading.Lock] = {}
-        self.data = {"conversations": {}, "donors": {}, "pending": {}, "approved": {}, "next_ref": 1}
+        self.data = {"conversations": {}, "donors": {}, "pending": {}, "approved": {}, "profiles": {},
+                     "next_ref": 1}
         if self.path.is_file():
             self.data.update(json.loads(self.path.read_text(encoding="utf-8")))
 
@@ -549,6 +749,11 @@ class BotServices:
     answer: Callable[[str, str], str]               # (text, language) -> simple explanation
     record_response: Callable[[str, dict], bool]    # (request id, donor) -> newly recorded?
     forget_responses: Callable[[str], None] = lambda phone: None  # (phone) drop bot-made acceptances
+    find_account: Callable[[str, str], Optional[dict]] = lambda phone, role: None  # (phone, role) -> website account
+    # Basic details kept per phone and role (Neon bot_profiles table; see backend/bot_profiles.py)
+    find_profile: Callable[[str, str], Optional[dict]] = lambda phone, role: None  # (phone, role) -> profile
+    save_profile: Callable[[dict], None] = lambda profile: None
+    delete_profiles: Callable[[str], None] = lambda phone: None                  # (phone) both roles
     volunteers: tuple[str, ...] = ()
     hospitals: list[dict] = field(default_factory=load_hospitals)
     helpline: str = ""
@@ -680,7 +885,7 @@ class Bot:
         conv["fails"] = 0
 
     def _show_menu(self, sender: str, conv: dict) -> None:
-        for key in ("draft", "field", "pending_input", "conflict", "needs_review"):
+        for key in ("draft", "field", "pending_input", "conflict", "needs_review", "saved_fill"):
             conv.pop(key, None)
         self._go(conv, "menu")
         self._say(sender, conv, "menu")
@@ -735,8 +940,13 @@ class Bot:
             self.services.send(sender, LANGUAGE_MENU)
 
     def _step_language(self, sender, conv, text, media_url, media_type):
+        answer = word(text)
         choice = {"1": "en", "english": "en", "2": "hi", "हिंदी": "hi", "hindi": "hi",
-                  "3": "te", "తెలుగు": "te", "telugu": "te"}.get(word(text))
+                  "3": "te", "తెలుగు": "te", "telugu": "te"}.get(answer)
+        if not choice:  # short or misspelt forms: "eng", "Hin", "telgu", "हिन्दी"
+            choice = next((code for prefixes, code in ((("en",), "en"), (("hin", "हिं", "हिन्"), "hi"),
+                                                         (("tel", "te", "తెలు"), "te"))
+                           if answer.startswith(prefixes)), None)
         if not choice:
             conv["fails"] = conv.get("fails", 0) + 1
             self.services.send(sender, LANGUAGE_MENU)
@@ -783,12 +993,92 @@ class Bot:
     # -- location -----------------------------------------------------------
 
     def _choose_role(self, sender: str, conv: dict, role: str) -> None:
+        """Look the person up by phone number; ask only for the details we do not have yet."""
         conv["role"] = role
+        profile = self._known_profile(sender, role)
+        missing = self._missing_profile_fields(role, profile)
+        if not missing:
+            self._say(sender, conv, "welcome_back", name=profile["name"])
+            self._continue_after_profile(sender, conv)
+            return
+        conv["profile"] = {**profile, "phone": sender.removeprefix("whatsapp:"), "role": role}
+        self._go(conv, "profile")
+        intro = self._t(conv, f"profile_intro_{role}")
+        self.services.send(sender, f"{intro}\n\n{self._t(conv, PROFILE_QUESTIONS[role][missing[0]])}")
+
+    def _continue_after_profile(self, sender: str, conv: dict) -> None:
         if conv.get("location"):
             self._after_location(sender, conv)
         else:
             self._go(conv, "location")
             self._say(sender, conv, "ask_location")
+
+    # -- basic details (profile) ----------------------------------------------
+
+    @staticmethod
+    def _missing_profile_fields(role: str, profile: dict) -> list[str]:
+        return [name for name in PROFILE_QUESTIONS[role] if profile.get(name) in (None, "")]
+
+    def _known_profile(self, sender: str, role: str) -> dict:
+        """This number's saved details: kept here, else in the database, else from a website account."""
+        key = f"{role}:{sender}"
+        if self.store.data["profiles"].get(key):
+            return self.store.data["profiles"][key]
+        phone = sender.removeprefix("whatsapp:")
+        try:
+            found = self._slow(self.services.find_profile, phone, role)
+        except Exception:
+            logger.warning("Profile lookup failed; asking for the details instead")
+            found = None
+        if found:
+            self.store.data["profiles"][key] = found
+            return found
+        account = self._slow(self.services.find_account, phone, role)
+        if account and account.get("role") == role:
+            # A website account has a name and blood group, but no age or medical details.
+            partial = {"name": (account.get("name") or "")[:80],
+                       "blood_group": bs.normalize_blood_group(account.get("blood_group"))}
+            return {name: value for name, value in partial.items() if value}
+        return {}
+
+    def _save_profile(self, sender: str, profile: dict) -> None:
+        self.store.data["profiles"][f"{profile['role']}:{sender}"] = profile
+        try:
+            self._slow(self.services.save_profile, dict(profile))
+        except Exception:
+            logger.warning("Could not save a profile to the database; it is kept in the bot for now")
+
+    def _step_profile(self, sender, conv, text, media_url, media_type):
+        role, profile = conv["role"], conv["profile"]
+        name = self._missing_profile_fields(role, profile)[0]
+        value = parse_profile_answer(name, text) if not media_url else None
+        if value is None:
+            self._retry(sender, conv, PROFILE_QUESTIONS[role][name])
+            return
+        profile[name] = value
+        missing = self._missing_profile_fields(role, profile)
+        if missing:
+            self._go(conv, "profile")  # resets the failure count for the next question
+            self._say(sender, conv, PROFILE_QUESTIONS[role][missing[0]])
+            return
+        conv.pop("profile")
+        profile["lang"] = conv["lang"]
+        if conv.get("nearest"):
+            profile.setdefault("city", conv["nearest"]["city"])
+        self._save_profile(sender, profile)
+        self._say(sender, conv, "profile_saved")
+        self._continue_after_profile(sender, conv)
+
+    def _profile_learns_place(self, sender: str, conv: dict) -> None:
+        """Add the city (and a typed pincode) from the location step to this person's profile."""
+        profile = self.store.data["profiles"].get(f"{conv.get('role')}:{sender}")
+        if not profile or not conv.get("nearest"):
+            return
+        place = {"city": conv["nearest"]["city"]}
+        if conv.get("typed_pincode"):
+            place["pincode"] = conv["typed_pincode"]
+        if any(profile.get(k) != v for k, v in place.items()):
+            self._save_profile(sender, {**profile, **place})
 
     def _receive_location(self, sender: str, conv: dict, lat: float, lng: float) -> None:
         """A shared WhatsApp location. It can arrive at any time, not only when asked for."""
@@ -815,6 +1105,7 @@ class Bot:
     def _after_location(self, sender: str, conv: dict) -> None:
         if conv.get("location"):
             self._tell_nearest(sender, conv)
+            self._profile_learns_place(sender, conv)
         if conv.get("role") == "donor":
             self._go(conv, "donor_menu")
             self.services.send(sender, self._donor_menu_text(sender, conv))
@@ -826,6 +1117,9 @@ class Bot:
         place = place_from_text(self.services.hospitals, text) if text else None
         if place:
             conv["location"] = place
+            pincode = re.search(r"\b\d{6}\b", text)
+            if pincode:
+                conv["typed_pincode"] = pincode.group()
             self._after_location(sender, conv)
             return
         conv["fails"] = conv.get("fails", 0) + 1
@@ -878,15 +1172,65 @@ class Bot:
             draft.pop("blood_group_required", None)
             conv["conflict"] = groups
 
-        conv["draft"] = draft
-        self._confirm_or_continue(sender, conv)
+        # Who the patient is comes from their basic details, not from the slip.
+        profile = self.store.data["profiles"].get(f"patient:{sender}") or {}
+        first, _, last = (profile.get("name") or "").partition(" ")
+        known = {"patient_first_name": first or None, "patient_last_name": last or None,
+                 "age": profile.get("age"), "diagnosis_reason": profile.get("diagnosis"),
+                 "gender": (profile.get("gender") or "").capitalize() or None}
+        for name, value in known.items():
+            if value is not None and draft.get(name) is None:
+                draft[name] = value
 
-    def _summary(self, conv: dict) -> str:
+        conv["draft"] = draft
+        self._offer_saved(sender, conv)
+
+    def _summary(self, conv: dict, values: Optional[dict] = None) -> str:
         labels = SUMMARY_LABELS[conv["lang"]]
-        draft = conv["draft"]
+        values = conv["draft"] if values is None else values
         return "\n".join(
-            f"- {labels[name]}: {draft[name]}" for name in REQUIRED_FIELDS if draft.get(name) is not None
+            f"- {labels[name]}: {values[name]}" for name in REQUIRED_FIELDS if values.get(name) is not None
         )
+
+    def _saved_details(self, sender: str, conv: dict) -> dict:
+        """Details from this number's last request, or else from its website account."""
+        if conv.get("saved"):
+            return conv["saved"]
+        profile = self.store.data["profiles"].get(f"patient:{sender}") or {}
+        if bs.normalize_blood_group(profile.get("blood_group")):
+            # Patients needing regular transfusions (thalassemia) need their own group.
+            return {"blood_group_required": profile["blood_group"]}
+        account = self._slow(self.services.find_account, sender.removeprefix("whatsapp:"), "patient")
+        if not account:
+            return {}
+        saved = {"attendant_contact": valid_mobile(account.get("phone"))}
+        if account.get("role") == "patient":
+            # A donor account's blood group is the donor's, not the patient's.
+            saved["blood_group_required"] = bs.normalize_blood_group(account.get("blood_group"))
+        return {name: value for name, value in saved.items() if value}
+
+    def _offer_saved(self, sender: str, conv: dict) -> None:
+        """Offer saved details for whatever the message left out; nothing is used without a yes."""
+        fill = {
+            name: value for name, value in self._saved_details(sender, conv).items()
+            if conv["draft"].get(name) is None and not (name == "blood_group_required" and conv.get("conflict"))
+        }
+        if not fill:
+            self._confirm_or_continue(sender, conv)
+            return
+        conv["saved_fill"] = fill
+        self._go(conv, "patient_saved")
+        self._say(sender, conv, "use_saved", summary=self._summary(conv, fill))
+
+    def _step_patient_saved(self, sender, conv, text, media_url, media_type):
+        fill = conv.get("saved_fill") or {}
+        if is_yes(text):
+            conv["draft"].update(fill)
+        elif not is_no(text):
+            self._retry(sender, conv, "use_saved", summary=self._summary(conv, fill))
+            return
+        conv.pop("saved_fill", None)
+        self._confirm_or_continue(sender, conv)
 
     def _confirm_or_continue(self, sender: str, conv: dict) -> None:
         summary = self._summary(conv)
@@ -1000,10 +1344,15 @@ class Bot:
             "sender": sender, "lang": conv["lang"], "fields": fields.model_dump(),
             "created": self.services.clock(), "reminded": False,
         })
+        conv["saved"] = {name: getattr(fields, name) for name in SAVED_FIELDS if getattr(fields, name)}
         listed = "yes" if self._find_hospitals(fields, exact_only=True) else "NO, check it first"
+        patient = ", ".join(str(v) for v in (
+            " ".join(filter(None, (fields.patient_first_name, fields.patient_last_name))),
+            fields.age, fields.diagnosis_reason) if v)
         self._notify_volunteers(
             f"🩸 New blood request {ref}\n"
-            f"{fields.blood_group_required}, {fields.units_required} unit(s)\n"
+            + (f"Patient: {patient}\n" if patient else "")
+            + f"{fields.blood_group_required}, {fields.units_required} unit(s)\n"
             f"{fields.hospital_name}, {fields.city_district}\n"
             f"Needed by {fields.required_by_date}\n"
             f"In our hospital list: {listed}\n"
@@ -1029,7 +1378,7 @@ class Bot:
         return None
 
     def _show_menu_quietly(self, conv: dict) -> None:
-        for key in ("draft", "field", "conflict", "needs_review"):
+        for key in ("draft", "field", "conflict", "needs_review", "saved_fill"):
             conv.pop(key, None)
         self._go(conv, "menu")
 
@@ -1045,9 +1394,32 @@ class Bot:
     def _step_donor_menu(self, sender, conv, text, media_url, media_type):
         choice = word(text)
         donor = self.store.data["donors"].get(sender)
-        if choice == "1":
-            self._go(conv, "donor_name")
-            self._say(sender, conv, "donor_name")
+        profile = self.store.data["profiles"].get(f"donor:{sender}")
+        if choice == "1" and profile and profile.get("name") and profile.get("gender"):
+            # Name, blood group and gender are known from the basic details.
+            conv["donor"] = {"name": profile["name"], "gender": profile["gender"], "lang": conv["lang"]}
+            if profile.get("infections") == "Yes":
+                conv["donor"].update(blood_group=profile.get("blood_group"), eligible=False, alerts=False)
+                self._save_donor(sender, conv)
+                self._say(sender, conv, "donor_not_now")
+                self._show_menu(sender, conv)
+            elif bs.normalize_blood_group(profile.get("blood_group")):
+                conv["donor"]["blood_group"] = profile["blood_group"]
+                self._go(conv, "donor_last")
+                self._say(sender, conv, "donor_last")
+            else:  # they did not know it: donors cannot be matched without one
+                self._go(conv, "donor_group")
+                self._say(sender, conv, "donor_group")
+        elif choice == "1":
+            account = self._slow(self.services.find_account, sender.removeprefix("whatsapp:"), "donor")
+            group = bs.normalize_blood_group((account or {}).get("blood_group"))
+            if account and account.get("name") and group:
+                conv["donor"] = {"name": account["name"][:80], "blood_group": group, "lang": conv["lang"]}
+                self._go(conv, "donor_account")
+                self._say(sender, conv, "use_account", name=conv["donor"]["name"], group=group)
+            else:
+                self._go(conv, "donor_name")
+                self._say(sender, conv, "donor_name")
         elif choice == "2":
             self._go(conv, "explain_input")
             self._say(sender, conv, "ask_doubt")
@@ -1061,6 +1433,17 @@ class Bot:
                 self._hand_over(sender, conv, f"got stuck at step {conv['step']}")
             else:
                 self.services.send(sender, f"{self._t(conv, 'not_understood')}\n\n{self._donor_menu_text(sender, conv)}")
+
+    def _step_donor_account(self, sender, conv, text, media_url, media_type):
+        if is_yes(text):
+            self._go(conv, "donor_gender")
+            self._say(sender, conv, "donor_gender")
+        elif is_no(text):
+            conv.pop("donor", None)
+            self._go(conv, "donor_name")
+            self._say(sender, conv, "donor_name")
+        else:
+            self._retry(sender, conv, "use_account", name=conv["donor"]["name"], group=conv["donor"]["blood_group"])
 
     def _step_donor_name(self, sender, conv, text, media_url, media_type):
         if len(text) < 2:
@@ -1076,8 +1459,15 @@ class Bot:
             self._retry(sender, conv, "donor_group")
             return
         conv["donor"]["blood_group"] = group
-        self._go(conv, "donor_gender")
-        self._say(sender, conv, "donor_gender")
+        profile = self.store.data["profiles"].get(f"donor:{sender}")
+        if profile and profile.get("blood_group") != group:
+            self._save_profile(sender, {**profile, "blood_group": group})
+        if conv["donor"].get("gender"):
+            self._go(conv, "donor_last")
+            self._say(sender, conv, "donor_last")
+        else:
+            self._go(conv, "donor_gender")
+            self._say(sender, conv, "donor_gender")
 
     def _step_donor_gender(self, sender, conv, text, media_url, media_type):
         choice = {"1": "male", "male": "male", "पुरुष": "male", "పురుషుడు": "male",
@@ -1363,6 +1753,8 @@ class Bot:
         with self.store.lock:
             data["conversations"].pop(sender, None)
             data["donors"].pop(sender, None)
+            for role in PROFILE_QUESTIONS:
+                data["profiles"].pop(f"{role}:{sender}", None)
             for ref in [r for r, e in data["pending"].items() if e["sender"] == sender]:
                 del data["pending"][ref]
             saved = []
@@ -1374,6 +1766,10 @@ class Bot:
                 entry["alerted"] = [n for n in entry["alerted"] if n != sender]
                 entry["accepted"] = [n for n in entry["accepted"] if n != sender]
         self.services.forget_responses(sender.removeprefix("whatsapp:"))
+        try:
+            self.services.delete_profiles(sender.removeprefix("whatsapp:"))
+        except Exception:
+            logger.warning("Could not delete a profile from the database")
         if saved:
             self._notify_volunteers("🗑 A family deleted their data. Please remove: " + ", ".join(saved))
         self.services.send(sender, TEXT[lang]["deleted"])
