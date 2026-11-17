@@ -42,13 +42,19 @@ def enabled() -> bool:
     return bool(DATABASE_URL)
 
 
+# One HTTP session for every query: it keeps the HTTPS connection to Neon open, so a
+# query no longer pays for a new connection and TLS handshake each time.
+_http = requests.Session()
+_http.mount("https://", requests.adapters.HTTPAdapter(pool_connections=4, pool_maxsize=32))
+
+
 def _neon_http(sql: str, params: list[Any]) -> list[dict]:
     parsed = urllib.parse.urlparse(DATABASE_URL)
     body: dict[str, Any] = {"query": sql}
     if params:
         body["params"] = [None if p is None else str(p) for p in params]
     try:
-        resp = requests.post(
+        resp = _http.post(
             f"https://{parsed.hostname}/sql",
             headers={"Content-Type": "application/json", "Neon-Connection-String": DATABASE_URL},
             json=body, timeout=20,

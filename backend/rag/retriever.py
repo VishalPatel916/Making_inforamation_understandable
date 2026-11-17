@@ -13,6 +13,7 @@ import os
 import re
 import threading
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -30,6 +31,11 @@ RRF_K = 60
 # Passages less similar than this to the question are not used. Measured on this index:
 # unrelated questions ("capital of France") top out around 0.54, real ones start near 0.67.
 MIN_SIMILARITY = float(os.getenv("RAG_MIN_SIMILARITY", "0.58"))
+
+# The question's embedding comes from Gemini over the network; it is fetched on one of
+# these threads while the keyword search runs, instead of one after the other.
+_embed_pool = ThreadPoolExecutor(max_workers=int(os.getenv("RAG_EMBED_THREADS", "8")),
+                                 thread_name_prefix="rag-embed")
 
 STOPWORDS = set("""
 a an and are as at be been but by can do does for from has have how i if in into is it its
@@ -152,15 +158,24 @@ class KnowledgeIndex:
         self._maybe_reload()
         return bool(self.chunks)
 
+    @property
+    def version(self) -> float | None:
+        """Changes whenever the index is rebuilt (so cached answers can be told apart)."""
+        self._maybe_reload()
+        return self._stamp
+
     # -- search ------------------------------------------------------------
 
     def search(self, query: str, role: str | None = None, k: int = 6,
                per_doc: int = 2, candidates: int = 50,
                dense_weight: float | None = None, pinned: int | None = None,
-               min_similarity: float | None = None) -> list[Passage]:
+               min_similarity: float | None = None, info: dict | None = None) -> list[Passage]:
+        """info, when given, gets info["vector"] = whether the embedding search ran."""
         dense_weight = DENSE_WEIGHT if dense_weight is None else dense_weight
         pinned = DENSE_PINNED if pinned is None else pinned
         self._maybe_reload()
+        if info is not None:
+            info["vector"] = False
         if not self.chunks or not query.strip():
             return []
 
@@ -169,6 +184,10 @@ class KnowledgeIndex:
         )
         if not allowed.any():
             return []
+
+        # Start the embedding request first; the keyword search runs meanwhile.
+        pending_vector = (_embed_pool.submit(self.embed_query, query)
+                          if self.embeddings is not None else None)
 
         # (ranking, weight) pairs for the fusion
         rankings: list[tuple[np.ndarray, float]] = []
@@ -182,8 +201,12 @@ class KnowledgeIndex:
         similarity = np.zeros(len(self.chunks), dtype=np.float32)
         top_dense = np.array([], dtype=int)
         have_vector = False  # embedding search ran (an all-zero similarity still counts)
-        if self.embeddings is not None:
-            vector = self.embed_query(query)
+        if pending_vector is not None:
+            try:
+                vector = pending_vector.result()
+            except Exception:  # noqa: BLE001 — keyword search still answers
+                logger.warning("Query embedding failed; using keyword search only")
+                vector = None
             if vector is not None:
                 have_vector = True
                 q = np.asarray(vector, dtype=np.float32)
@@ -201,6 +224,9 @@ class KnowledgeIndex:
                     rankings.append((np.array(
                         [i for i in top_sparse if not self.embedded[i]], dtype=int
                     ), dense_weight))
+
+        if info is not None:
+            info["vector"] = have_vector
 
         # Weighted Reciprocal Rank Fusion.
         fused: dict[int, float] = defaultdict(float)

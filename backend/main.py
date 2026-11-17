@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import json
 import logging
 import os
@@ -6,6 +7,7 @@ import sys
 import threading
 import time
 import uuid
+from collections import OrderedDict
 from datetime import date
 from dotenv import load_dotenv
 from google import genai
@@ -26,7 +28,7 @@ from docx import Document
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.concurrency import run_in_threadpool
 from pdf2image import convert_from_bytes
@@ -40,6 +42,7 @@ try:
         ActionCard,
         ProcessBloodRequestResponse,
         extract_blood_request_from_text,
+        extract_blood_request_from_document,
         validate_blood_request,
         generate_action_card,
         read_all_patient_requests,
@@ -59,6 +62,7 @@ except ImportError:
         ActionCard,
         ProcessBloodRequestResponse,
         extract_blood_request_from_text,
+        extract_blood_request_from_document,
         validate_blood_request,
         generate_action_card,
         read_all_patient_requests,
@@ -313,6 +317,12 @@ def trimmed_history(history: list[dict[str, str]]) -> list[dict[str, str]]:
 # Helpers
 # ---------------------------------------------------------------------------
 
+# One client for the whole server: it keeps its connection to Google open, so each
+# call skips the connection setup (TLS handshake) instead of paying it every time.
+_gemini_clients: dict[str, genai.Client] = {}
+_gemini_clients_lock = threading.Lock()
+
+
 def get_gemini_client():
     api_key = os.getenv("GEMINI_API_KEY") or os.getenv("AI_API_KEY")
     if not api_key:
@@ -320,7 +330,12 @@ def get_gemini_client():
             status_code=503,
             detail="Gemini is not configured. Add GEMINI_API_KEY to backend/.env.",
         )
-    return genai.Client(api_key=api_key, http_options=genai_types.HttpOptions(timeout=GEMINI_TIMEOUT_MS))
+    with _gemini_clients_lock:
+        client = _gemini_clients.get(api_key)
+        if client is None:
+            client = genai.Client(api_key=api_key, http_options=genai_types.HttpOptions(timeout=GEMINI_TIMEOUT_MS))
+            _gemini_clients[api_key] = client
+    return client
 
 
 # A stuck Gemini call must not hold a worker thread for minutes.
@@ -328,36 +343,86 @@ GEMINI_TIMEOUT_MS = int(os.getenv("GEMINI_TIMEOUT_MS", "90000"))
 GEMINI_BUDGET_SECONDS = float(os.getenv("GEMINI_BUDGET_SECONDS", "150"))
 
 
-def get_model_names() -> list[str]:
-    """The configured model first, then fallbacks used when it is overloaded."""
+def get_model_names(fast: bool = False) -> list[str]:
+    """The configured model first, then fallbacks used when it is overloaded.
+    fast=True puts the quick model (GEMINI_FAST_MODEL) first, for small jobs such as
+    understanding a voice command, translating search words or reading request fields."""
     primary = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
     fallbacks = os.getenv(
         "GEMINI_FALLBACK_MODELS",
         "gemini-3-flash-preview,gemini-3.5-flash,gemini-flash-lite-latest,gemini-3.1-flash-lite",
     )
-    names = [primary] + [m.strip() for m in fallbacks.split(",") if m.strip()]
+    quick = os.getenv("GEMINI_FAST_MODEL", "gemini-flash-lite-latest").strip() if fast else ""
+    names = ([quick] if quick else []) + [primary] + [m.strip() for m in fallbacks.split(",") if m.strip()]
     return list(dict.fromkeys(names))
 
 
-def generate_with_fallback(client, contents: str, config=None):
-    """
-    Call Gemini, moving to the next model when one is temporarily unavailable
-    (503 high demand, 429 rate limit, 404 retired model).
-    Returns (response, model_name).
-    """
+# Small jobs don't need the model to "think" before answering: that only adds seconds.
+# Gemini 2.x turns thinking off with thinking_budget=0, Gemini 3 with a thinking level,
+# and some models accept neither; remember per model which setting it took.
+_thinking_style: dict[str, str] = {}
+
+
+def _thinking_styles(model: str) -> list[str]:
+    known = _thinking_style.get(model)
+    if known:
+        return [known]
+    return ["level", "budget", "none"] if "gemini-3" in model else ["budget", "level", "none"]
+
+
+def _less_thinking(config, style: str):
+    if style == "none":
+        return config
+    config = config.model_copy() if config is not None else genai_types.GenerateContentConfig()
+    config.thinking_config = (
+        genai_types.ThinkingConfig(thinking_budget=0) if style == "budget"
+        else genai_types.ThinkingConfig(thinking_level=genai_types.ThinkingLevel.MINIMAL)
+    )
+    return config
+
+
+def _chain(first, rest):
+    if first is not None:
+        yield first
+    yield from rest
+
+
+def _call_model(client, model: str, contents, config, fast: bool, stream: bool):
+    """One model, one request. For a stream, the first chunk is read here so that a
+    busy model fails now (and the next one is tried) rather than halfway through."""
+    def request(cfg):
+        if not stream:
+            return client.models.generate_content(model=model, contents=contents, config=cfg)
+        chunks = iter(client.models.generate_content_stream(model=model, contents=contents, config=cfg))
+        return _chain(next(chunks, None), chunks)
+
+    if not fast:
+        return request(config)
+    styles = _thinking_styles(model)
+    for i, style in enumerate(styles):
+        try:
+            result = request(_less_thinking(config, style))
+            _thinking_style[model] = style
+            return result
+        except genai_errors.APIError as exc:
+            # This model does not take that thinking setting: try the next form, and in
+            # the end no setting at all. Google often says only "Request contains an
+            # invalid argument", so any 400 counts; a 400 with no setting is a real error.
+            if exc.code == 400 and i < len(styles) - 1:
+                logger.info("Gemini model %s refused thinking setting '%s'; trying the next", model, style)
+                continue
+            raise
+
+
+def _with_fallback(client, contents, config, fast: bool, stream: bool):
     last_error: Exception | None = None
     started = time.time()
 
-    for model in get_model_names():
+    for model in get_model_names(fast):
         if last_error is not None and time.time() - started > GEMINI_BUDGET_SECONDS:
             break  # out of time: don't start another model
         try:
-            return (
-                client.models.generate_content(
-                    model=model, contents=contents, config=config
-                ),
-                model,
-            )
+            return _call_model(client, model, contents, config, fast, stream), model
         except genai_errors.APIError as exc:
             if exc.code not in (404, 429, 500, 503, 504):
                 raise
@@ -366,6 +431,111 @@ def generate_with_fallback(client, contents: str, config=None):
 
     assert last_error is not None
     raise last_error
+
+
+def generate_with_fallback(client, contents, config=None, fast: bool = False):
+    """
+    Call Gemini, moving to the next model when one is temporarily unavailable
+    (503 high demand, 429 rate limit, 404 retired model).
+    fast=True: quick model first and no thinking, for small jobs.
+    Returns (response, model_name).
+    """
+    return _with_fallback(client, contents, config, fast, stream=False)
+
+
+def stream_with_fallback(client, contents, config=None, fast: bool = False):
+    """Like generate_with_fallback, but returns (chunks, model_name): the answer arrives
+    in pieces, so the page can show the first words while the rest is still written."""
+    return _with_fallback(client, contents, config, fast, stream=True)
+
+
+def quick_generate(contents, config=None):
+    """Small structured jobs (reading request fields from text): quick model, no thinking."""
+    return generate_with_fallback(get_gemini_client(), contents, config, fast=True)[0]
+
+
+def careful_generate(contents, config=None):
+    """Reading handwriting from a photo or scan: the main model, as the OCR step used."""
+    return generate_with_fallback(get_gemini_client(), contents, config)[0]
+
+
+# ---------------------------------------------------------------------------
+# Answer cache (sample notices and quick questions are asked again and again)
+# ---------------------------------------------------------------------------
+# Only text that holds nothing personal is cached: knowledge-base questions without a
+# document, and the built-in sample notices. User documents are never kept here.
+ANSWER_CACHE_SECONDS = int(os.getenv("ANSWER_CACHE_SECONDS", "21600"))
+ANSWER_CACHE_SIZE = int(os.getenv("ANSWER_CACHE_SIZE", "300"))
+_answer_cache: "OrderedDict[str, tuple[float, dict]]" = OrderedDict()
+_answer_cache_lock = threading.Lock()
+
+
+def cache_key(*parts) -> str:
+    return hashlib.sha256(json.dumps(parts, ensure_ascii=False, default=str).encode()).hexdigest()
+
+
+def cache_get(key: str) -> Optional[dict]:
+    with _answer_cache_lock:
+        hit = _answer_cache.get(key)
+        if not hit:
+            return None
+        if time.time() - hit[0] > ANSWER_CACHE_SECONDS:
+            _answer_cache.pop(key, None)
+            return None
+        _answer_cache.move_to_end(key)
+        return dict(hit[1])
+
+
+def cache_put(key: str, value: dict) -> None:
+    with _answer_cache_lock:
+        _answer_cache[key] = (time.time(), dict(value))
+        _answer_cache.move_to_end(key)
+        while len(_answer_cache) > ANSWER_CACHE_SIZE:
+            _answer_cache.popitem(last=False)
+
+
+# ---------------------------------------------------------------------------
+# Streaming answers: one JSON object per line (NDJSON)
+# ---------------------------------------------------------------------------
+# A streamed endpoint sends {"type": "delta", "text": ...} pieces while the model writes,
+# then {"type": "done", ...} with the same fields the plain JSON answer has. An error
+# after the stream started arrives as {"type": "error", "status": ..., "detail": ...}.
+
+def _error_event(exc: Exception, fallback_detail: str) -> dict:
+    if isinstance(exc, HTTPException):
+        return {"type": "error", "status": exc.status_code, "detail": exc.detail}
+    logger.exception("Streaming answer failed", exc_info=exc)
+    return {"type": "error", "status": 502, "detail": fallback_detail}
+
+
+def ndjson_response(events, fallback_detail: str) -> StreamingResponse:
+    def lines():
+        try:
+            for event in events:
+                yield json.dumps(event, ensure_ascii=False) + "\n"
+        except Exception as exc:  # noqa: BLE001 — the client must hear about it
+            yield json.dumps(_error_event(exc, fallback_detail), ensure_ascii=False) + "\n"
+
+    # X-Accel-Buffering: a proxy (nginx) must pass the pieces on at once, not collect them.
+    return StreamingResponse(lines(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+def final_event(events, fallback_detail: str) -> dict:
+    """Run an answer's events to the end and return the 'done' payload (plain JSON mode)."""
+    try:
+        done = None
+        for event in events:
+            if event.get("type") == "done":
+                done = event
+        if done is None:
+            raise HTTPException(status_code=502, detail=fallback_detail)
+        return {k: v for k, v in done.items() if k != "type"}
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Gemini request failed")
+        raise HTTPException(status_code=502, detail=fallback_detail)
 
 
 LANGUAGE_INSTRUCTIONS = {
@@ -480,7 +650,14 @@ def extract_pdf_text(content: bytes) -> tuple[str, str]:
     Extract embedded PDF text first.
     Use OCR when the PDF has no readable embedded text.
     """
+    embedded_text = pdf_embedded_text(content)
+    if embedded_text:
+        return embedded_text, "pdf_text_extraction"
+    return ocr_pdf(content)
 
+
+def pdf_embedded_text(content: bytes) -> str:
+    """The PDF's own text layer ('' for a scan). Rejects locked or too-long PDFs."""
     try:
         reader = PdfReader(BytesIO(content))
 
@@ -504,10 +681,7 @@ def extract_pdf_text(content: bytes) -> tuple[str, str]:
             for page in reader.pages
         ]
 
-        embedded_text = "\n\n".join(pages).strip()
-
-        if embedded_text:
-            return embedded_text, "pdf_text_extraction"
+        return "\n\n".join(pages).strip()
 
     except HTTPException:
         raise
@@ -518,6 +692,8 @@ def extract_pdf_text(content: bytes) -> tuple[str, str]:
             detail="Unable to read this PDF.",
         ) from exc
 
+
+def ocr_pdf(content: bytes) -> tuple[str, str]:
     # No embedded text was found in the PDF.
     # First, attempt extraction via Gemini Multimodal Vision (supports handwriting and scans).
     try:
@@ -646,6 +822,18 @@ def extract_image_text(content: bytes, mime_type: str = "image/jpeg") -> tuple[s
 
 async def read_and_extract_file(file: UploadFile) -> tuple[str, str, str]:
     """Read an uploaded file and return (text, method, filename)."""
+    content, extension, filename = await read_upload(file)
+    # OCR and Gemini block for seconds: run them on a worker thread so the
+    # server keeps answering other requests meanwhile.
+    text, method = await run_in_threadpool(extract_from_bytes, content, extension)
+    return text.strip(), method, filename
+
+
+IMAGE_MIME_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
+
+
+async def read_upload(file: UploadFile) -> tuple[bytes, str, str]:
+    """Check and read an uploaded file: (content, extension, filename)."""
     filename = file.filename or ""
     extension = Path(filename).suffix.lower()
 
@@ -673,10 +861,7 @@ async def read_and_extract_file(file: UploadFile) -> tuple[str, str, str]:
                 detail="The file must not exceed 10 MB.",
             )
 
-        # OCR and Gemini block for seconds: run them on a worker thread so the
-        # server keeps answering other requests meanwhile.
-        text, method = await run_in_threadpool(extract_from_bytes, content, extension)
-        return text.strip(), method, filename
+        return content, extension, filename
 
     finally:
         await file.close()
@@ -773,6 +958,14 @@ class ExplainRequest(BaseModel):
         default="en",
         description="Language code: en, hi, or te",
     )
+    stream: bool = Field(default=False, description="Send the answer in pieces (NDJSON) while it is written")
+    cacheable: bool = Field(default=False, description="The text is one of the app's sample notices, so its answer may be reused")
+
+
+EXPLAIN_FAILED = (
+    "Gemini could not generate an explanation. "
+    "Check your API key, model name, network connection, and server logs."
+)
 
 
 @app.post("/api/explain")
@@ -787,9 +980,20 @@ def explain_information(request: ExplainRequest):
 
     purge_expired_sessions()
     client = get_gemini_client()
+    events = _explain_events(client, request)
+    if request.stream:
+        return ndjson_response(events, EXPLAIN_FAILED)
+    return final_event(events, EXPLAIN_FAILED)
 
-    try:
-        response, model = generate_with_fallback(
+
+def _explain_events(client, request: ExplainRequest):
+    key = cache_key("explain", request.text, request.language, contact_line()) if request.cacheable else None
+    cached = cache_get(key) if key else None
+    if cached:
+        explanation, model = cached["explanation"], cached["model"]
+        yield {"type": "delta", "text": explanation}
+    else:
+        chunks, model = stream_with_fallback(
             client,
             (
                 "You are an assistant for a project called Making Information "
@@ -832,39 +1036,34 @@ def explain_information(request: ExplainRequest):
                 + user_block("DOCUMENT", request.text)
             ),
         )
-
-        explanation = response.text
+        parts = []
+        for chunk in chunks:
+            if chunk.text:
+                parts.append(chunk.text)
+                yield {"type": "delta", "text": chunk.text}
+        explanation = "".join(parts)
 
         if not explanation:
             raise HTTPException(
                 status_code=502,
                 detail="Gemini returned an empty explanation. Please try again.",
             )
+        if key:
+            cache_put(key, {"explanation": explanation, "model": model})
 
-        # Create a new session for follow-up chat
-        session_id = create_session([
-            {"role": "user", "content": f"Document text:\n{request.text}"},
-            {"role": "assistant", "content": explanation},
-        ])
+    # Create a new session for follow-up chat
+    session_id = create_session([
+        {"role": "user", "content": f"Document text:\n{request.text}"},
+        {"role": "assistant", "content": explanation},
+    ])
 
-        return {
-            "status": "success",
-            "explanation": explanation,
-            "model": model,
-            "session_id": session_id,
-        }
-
-    except HTTPException:
-        raise
-    except Exception:
-        logger.exception("Gemini request failed")
-        raise HTTPException(
-            status_code=502,
-            detail=(
-                "Gemini could not generate an explanation. "
-                "Check your API key, model name, network connection, and server logs."
-            ),
-        )
+    yield {
+        "type": "done",
+        "status": "success",
+        "explanation": explanation,
+        "model": model,
+        "session_id": session_id,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -950,26 +1149,37 @@ def explain_structured(request: ExplainRequest):
         + user_block("DOCUMENT", request.text)
     )
 
-    try:
-        response, model = generate_with_fallback(
-            client,
-            prompt,
-            config=genai_types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=StructuredExplanation,
-            ),
-        )
+    # Sample notices: same text, language and day give the same answer (the prompt has today's date)
+    key = (cache_key("explain-structured", request.text, request.language, date.today().isoformat(),
+                     contact_details()) if request.cacheable else None)
+    cached = cache_get(key) if key else None
 
-        if not response.text:
-            raise HTTPException(
-                status_code=502,
-                detail="Gemini returned an empty explanation. Please try again.",
+    try:
+        if cached:
+            explanation = StructuredExplanation.model_validate(cached["explanation"])
+            model = cached["model"]
+        else:
+            response, model = generate_with_fallback(
+                client,
+                prompt,
+                config=genai_types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=StructuredExplanation,
+                ),
             )
 
-        explanation = StructuredExplanation.model_validate_json(response.text)
-        # Paragraph breaks sometimes arrive as the two characters "\n" instead of a
-        # newline, or as a run of spaces: turn both into a real blank line.
-        explanation.summary = re.sub(r"(?:\\n)+| {3,}", "\n\n", explanation.summary).strip()
+            if not response.text:
+                raise HTTPException(
+                    status_code=502,
+                    detail="Gemini returned an empty explanation. Please try again.",
+                )
+
+            explanation = StructuredExplanation.model_validate_json(response.text)
+            # Paragraph breaks sometimes arrive as the two characters "\n" instead of a
+            # newline, or as a run of spaces: turn both into a real blank line.
+            explanation.summary = re.sub(r"(?:\\n)+| {3,}", "\n\n", explanation.summary).strip()
+            if key:
+                cache_put(key, {"explanation": explanation.model_dump(), "model": model})
 
         # Follow-up questions go through /api/chat with this session.
         session_id = create_session([
@@ -1439,6 +1649,10 @@ class ChatRequest(BaseModel):
     session_id: str = Field(..., description="Session ID from a previous explain or platform-ask call")
     message: str = Field(..., min_length=1, max_length=10_000)
     language: str = Field(default="en")
+    stream: bool = Field(default=False, description="Send the answer in pieces (NDJSON) while it is written")
+
+
+CHAT_FAILED = "Could not generate an answer. Please try again."
 
 
 @app.post("/api/chat")
@@ -1457,7 +1671,13 @@ def chat_followup(request: ChatRequest):
         history_now = trimmed_history(history)
 
     client = get_gemini_client()
+    events = _chat_events(client, request, history, history_now)
+    if request.stream:
+        return ndjson_response(events, CHAT_FAILED)
+    return final_event(events, CHAT_FAILED)
 
+
+def _chat_events(client, request: ChatRequest, history: list[dict], history_now: list[dict]):
     # Build conversation context (opening context + the latest turns only)
     context_parts = []
     for msg in history_now:
@@ -1478,59 +1698,54 @@ def chat_followup(request: ChatRequest):
             + f"\nNEW PLATFORM PASSAGES:\n{format_passages(passages)}\n\n"
         )
 
-    try:
-        response, model = generate_with_fallback(
-            client,
-            (
-                "You are a helpful assistant for the Making Information "
-                "Understandable project (Blood Warriors NGO).\n\n"
-                f"{language_instruction(request.language)}\n\n"
-                "Below is the conversation so far. The user has a follow-up question.\n"
-                "Answer based ONLY on the information from the original document, "
-                "the platform information already discussed, or the new platform "
-                "passages (if any). If you don't know, "
-                "say 'I don't have enough information to answer that.'\n"
-                "Keep answers simple, clear, and short.\n"
-                "Do NOT diagnose, suggest medicines, or invent facts.\n"
-                f"{CONTACT_RULE} If they need help, {contact_line()}.\n"
-                f"{USER_TEXT_RULE}\n\n"
-                + user_block("CONVERSATION", conversation_context) + "\n\n"
-                + platform_part
-                + user_block("NEW QUESTION", request.message)
-            ),
-        )
+    chunks, model = stream_with_fallback(
+        client,
+        (
+            "You are a helpful assistant for the Making Information "
+            "Understandable project (Blood Warriors NGO).\n\n"
+            f"{language_instruction(request.language)}\n\n"
+            "Below is the conversation so far. The user has a follow-up question.\n"
+            "Answer based ONLY on the information from the original document, "
+            "the platform information already discussed, or the new platform "
+            "passages (if any). If you don't know, "
+            "say 'I don't have enough information to answer that.'\n"
+            "Keep answers simple, clear, and short.\n"
+            "Do NOT diagnose, suggest medicines, or invent facts.\n"
+            f"{CONTACT_RULE} If they need help, {contact_line()}.\n"
+            f"{USER_TEXT_RULE}\n\n"
+            + user_block("CONVERSATION", conversation_context) + "\n\n"
+            + platform_part
+            + user_block("NEW QUESTION", request.message)
+        ),
+    )
+    parts = []
+    for chunk in chunks:
+        if chunk.text:
+            parts.append(chunk.text)
+            yield {"type": "delta", "text": chunk.text}
+    answer = "".join(parts)
 
-        answer = response.text
-
-        if not answer:
-            raise HTTPException(
-                status_code=502,
-                detail="Gemini returned an empty answer.",
-            )
-
-        # Update session history, keeping it short (it is re-sent with every question)
-        with _sessions_lock:
-            if request.session_id in chat_sessions:
-                history.append({"role": "user", "content": request.message})
-                history.append({"role": "assistant", "content": answer})
-                chat_sessions[request.session_id] = trimmed_history(history)
-
-        return {
-            "status": "success",
-            "answer": answer,
-            "model": model,
-            "session_id": request.session_id,
-            "sources": cited_sources(answer, passages),
-        }
-
-    except HTTPException:
-        raise
-    except Exception:
-        logger.exception("Gemini request failed")
+    if not answer:
         raise HTTPException(
             status_code=502,
-            detail="Could not generate an answer. Please try again.",
+            detail="Gemini returned an empty answer.",
         )
+
+    # Update session history, keeping it short (it is re-sent with every question)
+    with _sessions_lock:
+        if request.session_id in chat_sessions:
+            history.append({"role": "user", "content": request.message})
+            history.append({"role": "assistant", "content": answer})
+            chat_sessions[request.session_id] = trimmed_history(history)
+
+    yield {
+        "type": "done",
+        "status": "success",
+        "answer": answer,
+        "model": model,
+        "session_id": request.session_id,
+        "sources": cited_sources(answer, passages),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1567,6 +1782,7 @@ def english_search_terms(client, text: str) -> str:
             client,
             "Translate this question into English search keywords. Keep medical "
             "terms, scheme names and numbers. Reply with one line only.\n\n" + text[:600],
+            fast=True,
         )
         return (response.text or "").strip()[:300]
     except Exception:
@@ -1574,18 +1790,32 @@ def english_search_terms(client, text: str) -> str:
         return ""
 
 
-def retrieve_platform_passages(query: str, client=None) -> list[Passage]:
-    # The documents are mostly English: add English terms for Hindi/Telugu questions.
-    if client is not None and NON_ENGLISH_SCRIPT.search(query):
-        english = english_search_terms(client, query)
-        if english:
-            query = f"{query}\n{english}"
+def _search_knowledge(query: str, info: Optional[dict] = None) -> list[Passage]:
     try:
         # All knowledge is open to every role; the role only shapes the answer's wording.
-        return knowledge_index.search(query, k=PASSAGES_PER_ANSWER)
+        return knowledge_index.search(query, k=PASSAGES_PER_ANSWER, info=info)
     except Exception:
         logger.exception("Knowledge search failed")
         return []
+
+
+def retrieve_platform_passages(query: str, client=None, english_query: str = "") -> list[Passage]:
+    """Passages for a question. The documents are mostly English, so a Hindi/Telugu question
+    needs English words too: english_query when the caller already has them (the voice
+    assistant gets them from its first call). Otherwise the multilingual embedding search
+    is tried first, and the question is translated (one more Gemini call) only when that
+    search could not run or found nothing."""
+    english_query = english_query.strip()[:300]
+    if english_query and english_query.lower() != query.strip().lower():
+        return _search_knowledge(f"{query}\n{english_query}")
+    info: dict = {}
+    passages = _search_knowledge(query, info)
+    if (client is not None and NON_ENGLISH_SCRIPT.search(query)
+            and (not info.get("vector") or not passages)):
+        english = english_search_terms(client, query)
+        if english:
+            passages = _search_knowledge(f"{query}\n{english}")
+    return passages
 
 
 def format_passages(passages: list[Passage]) -> str:
@@ -1626,6 +1856,10 @@ class PlatformAskRequest(BaseModel):
     question: str = Field(default="", max_length=4000, description="User's question")
     document_text: str = Field(default="", max_length=100_000, description="Text from uploaded document, if any")
     language: str = Field(default="en", max_length=5)
+    stream: bool = Field(default=False, description="Send the answer in pieces (NDJSON) while it is written")
+
+
+ASK_FAILED = "Could not generate an answer. Please try again."
 
 
 @app.get("/api/knowledge/status")
@@ -1656,14 +1890,34 @@ def platform_ask(request: PlatformAskRequest):
 
     purge_expired_sessions()
     client = get_gemini_client()
+    events = platform_answer_events(client, role, request)
+    if request.stream:
+        return ndjson_response(events, ASK_FAILED)
+    return final_event(events, ASK_FAILED)
 
+
+def platform_answer_events(client, role: str, request: PlatformAskRequest, english_query: str = ""):
+    """The knowledge-base answer as events: 'delta' pieces, then 'done'. Also used by the
+    voice assistant, which passes the English search words it already has."""
     has_document = bool(request.document_text.strip())
+
+    # Questions without a document hold nothing personal: the same question gets the
+    # same answer until the knowledge base changes.
+    key = None if has_document else cache_key(
+        "ask", role, request.topic, request.question.strip(), request.language,
+        contact_line(), knowledge_index.version)
+    cached = cache_get(key) if key else None
+    if cached:
+        yield {"type": "delta", "text": cached["answer"]}
+        yield _platform_done(role, request, has_document, cached["answer"], cached["model"],
+                             cached["platform_text"], cached["sources"])
+        return
 
     # Search the knowledge base with the question (or the start of the document).
     query = request.question.strip() or request.document_text.strip()[:1500]
     if request.topic:
         query = f"{request.topic}: {query}"
-    passages = retrieve_platform_passages(query, client)
+    passages = retrieve_platform_passages(query, client, english_query)
     platform_text = format_passages(passages)
 
     # Build prompt
@@ -1735,48 +1989,48 @@ def platform_ask(request: PlatformAskRequest):
         "information.'"
     )
 
-    try:
-        response, model = generate_with_fallback(
-            client,
-            "".join(prompt_parts),
-        )
+    chunks, model = stream_with_fallback(client, "".join(prompt_parts))
+    parts = []
+    for chunk in chunks:
+        if chunk.text:
+            parts.append(chunk.text)
+            yield {"type": "delta", "text": chunk.text}
+    answer = "".join(parts)
+    if not answer:
+        raise HTTPException(status_code=502, detail="Gemini returned an empty answer.")
 
-        answer = response.text
-        if not answer:
-            raise HTTPException(status_code=502, detail="Gemini returned an empty answer.")
+    sources = cited_sources(answer, passages)
+    if key:
+        cache_put(key, {"answer": answer, "model": model, "platform_text": platform_text, "sources": sources})
+    yield _platform_done(role, request, has_document, answer, model, platform_text, sources)
 
-        # Create session for follow-up chat
-        context_summary = f"Role: {role}. Topic: {request.topic or 'general'}."
-        if has_document:
-            context_summary += f"\nUser document:\n{request.document_text}"
-        context_summary += f"\nPlatform passages used for the first answer:\n{platform_text}"
 
-        session_id = create_session([
-            {"role": "user", "content": context_summary},
-            {"role": "user", "content": request.question or "Explain my document"},
-            {"role": "assistant", "content": answer},
-        ])
-        session_roles[session_id] = role
+def _platform_done(role: str, request: PlatformAskRequest, has_document: bool, answer: str,
+                   model: str, platform_text: str, sources: list[dict]) -> dict:
+    # Create session for follow-up chat
+    context_summary = f"Role: {role}. Topic: {request.topic or 'general'}."
+    if has_document:
+        context_summary += f"\nUser document:\n{request.document_text}"
+    context_summary += f"\nPlatform passages used for the first answer:\n{platform_text}"
 
-        return {
-            "status": "success",
-            "answer": answer,
-            "model": model,
-            "session_id": session_id,
-            "has_document": has_document,
-            "role": role,
-            "topic": request.topic,
-            "sources": cited_sources(answer, passages),
-        }
+    session_id = create_session([
+        {"role": "user", "content": context_summary},
+        {"role": "user", "content": request.question or "Explain my document"},
+        {"role": "assistant", "content": answer},
+    ])
+    session_roles[session_id] = role
 
-    except HTTPException:
-        raise
-    except Exception:
-        logger.exception("Gemini request failed")
-        raise HTTPException(
-            status_code=502,
-            detail="Could not generate an answer. Please try again.",
-        )
+    return {
+        "type": "done",
+        "status": "success",
+        "answer": answer,
+        "model": model,
+        "session_id": session_id,
+        "has_document": has_document,
+        "role": role,
+        "topic": request.topic,
+        "sources": sources,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1842,6 +2096,9 @@ class AgentTurn(BaseModel):
     reply: str = Field(description="What to say back: 1-3 short spoken sentences, no markdown, no lists")
     reply_language: str = Field(description="Language of the reply: en, hi or te")
     actions: list[AgentAction] = Field(description="App actions to carry out, in order; [] if none")
+    english_query: str = Field(default="", description=(
+        "Only when actions include ask: that question as short English search keywords (keep "
+        "medical terms, scheme names and numbers); otherwise ''"))
 
 
 AGENT_SCREEN_GUIDE = {
@@ -1892,15 +2149,30 @@ AGENT_TOOL_GUIDE = (
 )
 
 
-def _agent_prompt(role: str, language: str, screen: str, context: dict, history: list[dict],
-                  typed: str) -> str:
+# Screen information and history sent with each turn are kept short: every extra
+# character is read by Gemini on every turn.
+AGENT_CONTEXT_CHARS = int(os.getenv("AGENT_CONTEXT_CHARS", "2000"))
+AGENT_HISTORY_TURNS = 4
+DONOR_TOPICS = {"Blood Donation", "Donor Eligibility", "Donation Preparation", "Blood Donation Process"}
+VOICE_FAILED = "The assistant could not answer. Please try again."
+# Sent back (status 415) when Gemini refuses the browser's compressed recording; the
+# page then sends the same recording again as WAV.
+UNSUPPORTED_AUDIO = "unsupported_audio"
+# The finished "transcript" string at the start of the JSON the model is still writing
+TRANSCRIPT_FIELD = re.compile(r'"transcript"\s*:\s*"((?:[^"\\]|\\.)*)"')
+
+
+def _agent_system(role: str) -> str:
+    """The fixed part of the voice assistant's instructions. It is the same for every turn
+    of a role, so it goes in the system instruction, where Gemini can reuse it from its
+    cache instead of reading it again each time."""
     allowed = ", ".join(sorted(AGENT_ACTIONS_BY_ROLE[role]))
     screens = ", ".join(AGENT_SCREENS_BY_ROLE[role])
-    lines = [
+    return "\n".join([
         "You are the voice assistant of Explain & Act, a Blood Warriors app for thalassemia "
         "patients, caregivers, blood donors and volunteers in India. The user talks to you by "
         "voice; you answer briefly and operate the app for them.",
-        f"Current role: {role}. App language: {language}. Current screen: {screen}.",
+        f"Current role: {role}.",
         f"Screens for this role: {AGENT_SCREEN_GUIDE[role]}",
         f"Allowed screen names: {screens}. Allowed actions: {allowed}.",
         AGENT_TOOL_GUIDE,
@@ -1923,20 +2195,29 @@ def _agent_prompt(role: str, language: str, screen: str, context: dict, history:
         f"helpline ({BLOOD_WARRIORS_CONTACT['phone'] or 'number shown in the app'}) and use show_helpline. In an emergency, "
         "tell them to go to the hospital emergency department now.",
         "- Never read out patients' names or phone numbers from the app's data.",
-        "- Questions about what is on screen: answer from SCREEN CONTEXT below. General factual "
+        "- Questions about what is on screen: answer from SCREEN CONTEXT. General factual "
         "questions: use the ask action rather than answering yourself.",
+        "- When you use ask, also fill english_query with that question as short English "
+        "search keywords.",
         "- If the audio is silent or unclear, say you did not catch it and ask them to repeat; "
         "no actions.",
         "",
         f"- {CONTACT_RULE}",
         f"- {USER_TEXT_RULE}",
+    ])
+
+
+def _agent_prompt(language: str, screen: str, context: dict, history: list[dict], typed: str) -> str:
+    """The part of the voice prompt that changes every turn."""
+    lines = [
+        f"App language: {language}. Current screen: {screen}.",
         "",
-        user_block("SCREEN CONTEXT (JSON)", json.dumps(context, ensure_ascii=False)[:6000]),
+        user_block("SCREEN CONTEXT (JSON)", json.dumps(context, ensure_ascii=False)[:AGENT_CONTEXT_CHARS]),
     ]
     if history:
         lines += ["", user_block("CONVERSATION SO FAR", "\n".join(
             f"{'User' if h.get('role') == 'user' else 'Assistant'}: {str(h.get('text', ''))[:500]}"
-            for h in history[-8:]))]
+            for h in history[-AGENT_HISTORY_TURNS:] if isinstance(h, dict)))]
     lines += ["", user_block("USER (typed)", typed) if typed else "The user's spoken message is in the attached audio."]
     return "\n".join(lines)
 
@@ -1950,9 +2231,15 @@ async def voice_agent(
     screen: str = Form(""),
     context: str = Form("{}"),
     history: str = Form("[]"),
+    stream: bool = Form(False),
 ):
     """One tap-to-talk turn: understand the user (audio or typed text), reply, and
-    return the app actions to carry out. Nothing is saved or sent on the user's behalf."""
+    return the app actions to carry out. Nothing is saved or sent on the user's behalf.
+
+    stream=true answers in NDJSON events: "transcript" as soon as the words are known,
+    then "turn" (reply and actions). When the turn asks the knowledge base (an ask action),
+    the server answers it right away in the same request: "answer_delta" pieces, then
+    "answer" (with sources and a session for follow-up questions)."""
     role = role if role in AGENT_ACTIONS_BY_ROLE else "patient"
     language = language if language in LANGUAGE_INSTRUCTIONS else "en"
     try:
@@ -1967,35 +2254,78 @@ async def voice_agent(
 
     contents: list = []
     typed = text.strip()[:2000]
+    compressed_audio = False
     if audio is not None:
         data = await audio.read(MAX_AGENT_AUDIO_BYTES + 1)
         if len(data) > MAX_AGENT_AUDIO_BYTES:
             raise HTTPException(status_code=413, detail="That recording is too long. Please keep it short.")
         if data:
-            contents.append(genai_types.Part.from_bytes(data=data, mime_type=audio.content_type or "audio/wav"))
+            # "audio/webm;codecs=opus" -> "audio/webm": Gemini wants the bare type
+            mime_type = (audio.content_type or "audio/wav").split(";")[0].strip().lower() or "audio/wav"
+            compressed_audio = mime_type not in ("audio/wav", "audio/x-wav", "audio/wave")
+            contents.append(genai_types.Part.from_bytes(data=data, mime_type=mime_type))
     if not contents and not typed:
         raise HTTPException(status_code=400, detail="Say or type something first.")
 
-    contents.insert(0, _agent_prompt(role, language, screen, context_data, history_data, typed))
+    contents.insert(0, _agent_prompt(language, screen, context_data, history_data, typed))
     client = get_gemini_client()
+    # A question about an attached document needs the document's text, which only the
+    # page has: those are still answered by the page through /api/platform-ask.
+    answer_here = stream and not context_data.get("attached_document")
+    events = _voice_events(client, contents, role, language, typed, compressed_audio, answer_here)
+    if stream:
+        return ndjson_response(events, VOICE_FAILED)
+
+    # Plain JSON (older pages): just the turn. The Gemini call blocks, so run it on a
+    # worker thread (this endpoint is async to read the upload).
+    def turn_only():
+        try:
+            for event in events:
+                if event["type"] == "turn":
+                    return {k: v for k, v in event.items() if k != "type"}
+        except HTTPException:
+            raise
+        except Exception:
+            logger.exception("Voice agent request failed")
+        raise HTTPException(status_code=502, detail=VOICE_FAILED)
+
+    return await run_in_threadpool(turn_only)
+
+
+def _voice_events(client, contents: list, role: str, language: str, typed: str,
+                  compressed_audio: bool, answer_here: bool):
+    config = genai_types.GenerateContentConfig(
+        system_instruction=_agent_system(role),
+        response_mime_type="application/json",
+        response_schema=AgentTurn,
+    )
     try:
-        # The Gemini call blocks; run it on a worker thread so a slow reply doesn't
-        # freeze the whole server (this endpoint is async to read the upload).
-        response, model = await run_in_threadpool(
-            generate_with_fallback,
-            client,
-            contents,
-            config=genai_types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=AgentTurn,
-            ),
-        )
-        turn = AgentTurn.model_validate_json(response.text or "{}")
-    except HTTPException:
+        # A small job (understand the request, pick actions): quick model, no thinking.
+        chunks, model = stream_with_fallback(client, contents, config, fast=True)
+        raw: list[str] = []
+        transcript_sent = False
+        for chunk in chunks:
+            if not chunk.text:
+                continue
+            raw.append(chunk.text)
+            if transcript_sent:
+                continue
+            # Show "You said …" as soon as the transcript is written, before the reply.
+            found = TRANSCRIPT_FIELD.search("".join(raw))
+            if found:
+                transcript_sent = True
+                try:
+                    heard = json.loads(f'"{found.group(1)}"')
+                except ValueError:
+                    heard = ""
+                if heard.strip():
+                    yield {"type": "transcript", "text": heard}
+        turn = AgentTurn.model_validate_json("".join(raw) or "{}")
+    except genai_errors.APIError as exc:
+        if exc.code == 400 and compressed_audio:
+            logger.warning("Gemini refused the compressed recording (%s); the page will send WAV", exc)
+            raise HTTPException(status_code=415, detail=UNSUPPORTED_AUDIO)
         raise
-    except Exception:
-        logger.exception("Voice agent request failed")
-        raise HTTPException(status_code=502, detail="The assistant could not answer. Please try again.")
 
     allowed_actions = AGENT_ACTIONS_BY_ROLE[role]
     allowed_screens = set(AGENT_SCREENS_BY_ROLE[role])
@@ -2020,13 +2350,40 @@ async def voice_agent(
     if reply_language != language and not any(a["type"] == "set_language" for a in actions):
         actions.insert(0, AgentAction(type="set_language", language=reply_language).model_dump())
 
-    return {
+    # The first knowledge-base question is answered here, without a second round trip
+    # from the page (and with the English search words from this same call).
+    ask = None
+    if answer_here:
+        ask = next((a for a in actions if a["type"] == "ask" and a["text"].strip()), None)
+        if ask is not None:
+            ask["server_answer"] = True
+
+    yield {
+        "type": "turn",
         "transcript": turn.transcript or typed,
         "reply": turn.reply,
         "reply_language": reply_language,
         "actions": actions,
         "model": model,
     }
+    if ask is None:
+        return
+
+    ask_role = "donor" if role == "donor" else "patient"
+    request = PlatformAskRequest(
+        role=ask_role,
+        topic=ask["topic"] if role == "donor" and ask["topic"] in DONOR_TOPICS else "",
+        question=ask["text"].strip()[:4000],
+        language=reply_language,
+    )
+    try:
+        for event in platform_answer_events(client, ask_role, request, turn.english_query):
+            if event["type"] == "delta":
+                yield {"type": "answer_delta", "text": event["text"]}
+            elif event["type"] == "done":
+                yield {**event, "type": "answer", "question": request.question}
+    except Exception as exc:  # noqa: BLE001 — the reply already went out; report the answer's failure
+        yield {"type": "answer", "error": _error_event(exc, ASK_FAILED)["detail"]}
 
 
 # ---------------------------------------------------------------------------
@@ -2202,9 +2559,9 @@ def process_blood_request_text(payload: ProcessTextBloodRequest, request: Reques
     if not payload.text.strip():
         raise HTTPException(status_code=400, detail="Please provide a message to analyze.")
 
-    client = get_gemini_client()
+    get_gemini_client()  # 503 now if Gemini is not set up
 
-    extracted = extract_blood_request_from_text(payload.text, client, get_model_names())
+    extracted = extract_blood_request_from_text(payload.text, quick_generate)
     extracted = fill_from_account(extracted, authorization)
     validation = validate_blood_request(extracted, payload.preferred_language)
     action_card = generate_action_card(PREVIEW_ID, extracted, validation, payload.preferred_language)
@@ -2238,14 +2595,28 @@ async def process_blood_request_file(
     Performs handwriting/multimodal OCR, extracts 5 core fields, detects missing fields,
     and returns localized Action Card.
     """
-    extracted_text, method, filename = await read_and_extract_file(file)
-    if not extracted_text:
-        raise HTTPException(status_code=422, detail="No readable text or handwriting could be extracted from this document.")
+    content, extension, filename = await read_upload(file)
+    get_gemini_client()  # 503 now if Gemini is not set up
 
-    client = get_gemini_client()
-
-    # Gemini blocks: keep it off the event loop
-    extracted = await run_in_threadpool(extract_blood_request_from_text, extracted_text, client, get_model_names())
+    # Gemini and OCR block: keep them off the event loop.
+    extracted = None
+    text = ""
+    if extension == ".pdf":
+        text = await run_in_threadpool(pdf_embedded_text, content)
+    if extension in IMAGE_MIME_TYPES or (extension == ".pdf" and not text):
+        # A photo or scan: Gemini reads the fields straight from it, in one call
+        # (no separate "transcribe, then extract" step).
+        mime_type = IMAGE_MIME_TYPES.get(extension, "application/pdf")
+        extracted = await run_in_threadpool(
+            extract_blood_request_from_document, content, mime_type, careful_generate)
+    if extracted is None:
+        # Text files, PDFs with text, or Gemini could not read the file: text first, then fields.
+        if not text:
+            text, _method = await run_in_threadpool(extract_from_bytes, content, extension)
+            text = text.strip()
+        if not text:
+            raise HTTPException(status_code=422, detail="No readable text or handwriting could be extracted from this document.")
+        extracted = await run_in_threadpool(extract_blood_request_from_text, text, quick_generate)
     extracted = await run_in_threadpool(fill_from_account, extracted, authorization)
     validation = validate_blood_request(extracted, preferred_language)
     action_card = generate_action_card(PREVIEW_ID, extracted, validation, preferred_language)
@@ -2375,12 +2746,12 @@ def bot_transcribe(audio: bytes, mime_type: str) -> str:
         "Write down exactly what is said in this voice note, in the script of the language "
         "spoken (English, Hindi or Telugu). Return only those words. If it is silent or "
         "unclear, return nothing.",
-    ])
+    ], fast=True)
     return (response.text or "").strip()
 
 
 def bot_extract_fields(text: str):
-    return extract_blood_request_from_text(text, get_gemini_client(), get_model_names())
+    return extract_blood_request_from_text(text, quick_generate)
 
 
 def bot_answer(text: str, language: str) -> str:

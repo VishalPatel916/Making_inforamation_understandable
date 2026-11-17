@@ -3098,7 +3098,9 @@ var API_TIMEOUT_MS = 30000, SLOW_API_TIMEOUT_MS = 180000;
 // Wrong passwords and taken emails are normal answers here, not an expired sign-in
 var AUTH_FORM_API = /^\/api\/auth\/(login|register|logout)$/;
 
-function api(path, options) {
+// Headers every API call carries (volunteer code, account session) and a timeout.
+// Returns { options, session, done(), timedOut() }.
+function apiPrepare(path, options) {
   options = options || {};
   var token = volunteerToken();
   if (token) options.headers = Object.assign({}, options.headers || {}, { "X-Volunteer-Token": token });
@@ -3112,39 +3114,126 @@ function api(path, options) {
   var timer = controller ? setTimeout(function() { timedOut = true; controller.abort(); },
     SLOW_API.test(path) ? SLOW_API_TIMEOUT_MS : API_TIMEOUT_MS) : null;
   if (controller) options.signal = controller.signal;
-  var x = XUI();
+  return {
+    options: options,
+    session: session,
+    done: function() { clearTimeout(timer); },
+    timedOut: function() { return timedOut; }
+  };
+}
 
-  return fetch(API_BASE + path, options).then(function(res) {
-    clearTimeout(timer);
+// An error answer (status + FastAPI detail) as an Error with a message for people
+function apiError(path, status, detail, session) {
+  var x = XUI();
+  // FastAPI form errors come as a list: show their messages
+  if (Array.isArray(detail)) {
+    detail = detail.map(function(d) { return String(d.msg || "").replace(/^Value error, /, ""); }).join(" ");
+  }
+  var message;
+  if (status === 429) message = x.errBusy;
+  else if (status === 500) message = x.errServer;
+  else if (status === 502 || status === 503 || status === 504) message = x.errUnavailable;
+  else message = typeof detail === "string" && detail ? serverText(detail) : x.errGeneric;
+  var err = new Error(message);
+  err.status = status;
+  err.detail = typeof detail === "string" ? detail : "";
+  // A signed-in call refused with 401: either the sign-in expired, or this account
+  // may not use that screen (a donor on a volunteer screen). Ask the server which.
+  if (status === 401 && session && !AUTH_FORM_API.test(path) && authSession()) {
+    if (path === "/api/auth/me") sessionExpired();
+    else checkSignIn(session.token);
+  }
+  return err;
+}
+
+function networkError(call) {
+  var err = new Error(call.timedOut() ? XUI().errTimeout : XUI().errOffline);
+  err.status = 0;
+  return err;
+}
+
+function api(path, options) {
+  var call = apiPrepare(path, options);
+
+  return fetch(API_BASE + path, call.options).then(function(res) {
+    call.done();
     return res.json().catch(function() { return {}; }).then(function(data) {
-      if (!res.ok) {
-        // FastAPI form errors come as a list: show their messages
-        var detail = Array.isArray(data.detail)
-          ? data.detail.map(function(d) { return String(d.msg || "").replace(/^Value error, /, ""); }).join(" ")
-          : data.detail;
-        var message;
-        if (res.status === 429) message = x.errBusy;
-        else if (res.status === 500) message = x.errServer;
-        else if (res.status === 502 || res.status === 503 || res.status === 504) message = x.errUnavailable;
-        else message = typeof detail === "string" && detail ? serverText(detail) : x.errGeneric;
-        var err = new Error(message);
-        err.status = res.status;
-        err.detail = typeof detail === "string" ? detail : "";
-        // A signed-in call refused with 401: either the sign-in expired, or this account
-        // may not use that screen (a donor on a volunteer screen). Ask the server which.
-        if (res.status === 401 && session && !AUTH_FORM_API.test(path) && authSession()) {
-          if (path === "/api/auth/me") sessionExpired();
-          else checkSignIn(session.token);
-        }
-        throw err;
-      }
+      if (!res.ok) throw apiError(path, res.status, data.detail, call.session);
       return data;
     });
   }, function() {
-    clearTimeout(timer);
-    var err = new Error(timedOut ? x.errTimeout : x.errOffline);
-    err.status = 0;
-    throw err;
+    call.done();
+    throw networkError(call);
+  });
+}
+
+// A streamed answer: the server sends one JSON object per line while the model is
+// still writing. onEvent(event) gets each one as it arrives; an {type: "error"} line
+// rejects the promise. Resolves with the last event (normally {type: "done", ...}).
+function apiStream(path, options, onEvent) {
+  var call = apiPrepare(path, options);
+  var last = null, failed = null, buffer = "";
+
+  var handle = function(line) {
+    if (!line.trim() || failed) return;
+    var event;
+    try { event = JSON.parse(line); } catch (e) { return; }
+    if (event.type === "error") { failed = apiError(path, event.status || 502, event.detail, call.session); return; }
+    last = event;
+    try { if (onEvent) onEvent(event); } catch (e) { console.error(e); }
+  };
+  var take = function(text, final) {
+    buffer += text;
+    var lines = buffer.split("\n");
+    buffer = final ? "" : lines.pop();
+    lines.forEach(handle);
+  };
+
+  return fetch(API_BASE + path, call.options).then(function(res) {
+    if (!res.ok) {
+      call.done();
+      return res.json().catch(function() { return {}; }).then(function(data) {
+        throw apiError(path, res.status, data.detail, call.session);
+      });
+    }
+    var finish = function() {
+      call.done();
+      if (failed) throw failed;
+      return last || {};
+    };
+    if (!res.body || !res.body.getReader || !window.TextDecoder) {
+      return res.text().then(function(text) { take(text, true); return finish(); });
+    }
+    var reader = res.body.getReader(), decoder = new TextDecoder();
+    var pump = function() {
+      return reader.read().then(function(step) {
+        if (step.done) { take(decoder.decode(), true); return finish(); }
+        take(decoder.decode(step.value, { stream: true }), false);
+        return pump();
+      });
+    };
+    return pump();
+  }).catch(function(err) {
+    call.done();
+    if (err && err.status !== undefined) throw err;
+    throw networkError(call);
+  });
+}
+
+function postStream(path, body, onEvent) {
+  return apiStream(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(Object.assign({}, body, { stream: true }))
+  }, onEvent);
+}
+
+// The built-in sample notices: their answers may be reused by the server (nothing personal)
+function isSampleNotice(text) {
+  var t = String(text || "").trim();
+  if (!t) return false;
+  return [MOCKED_DATA.sampleNotices, MOCKED_DATA.donorSampleNotices].some(function(set) {
+    return Object.keys(set || {}).some(function(k) { return String(set[k]).trim() === t; });
   });
 }
 
@@ -3939,11 +4028,24 @@ function sendChat(sessionId, input, log, btn) {
   log.insertAdjacentHTML("beforeend", bubble(t.you, '<p style="margin:4px 0 0">' + esc(question) + "</p>", "var(--pink)"));
   input.value = "";
 
-  postJSON("/api/chat", { session_id: sessionId, message: question, language: langCode }).then(function(data) {
+  // The answer streams into its bubble as it is written; sources are added at the end.
+  var partial = "", answerBody = null;
+  var showAnswer = function(html) {
+    if (!answerBody) {
+      log.insertAdjacentHTML("beforeend", bubble(t.assistant, '<div class="chat-answer"></div>', "var(--blue)"));
+      answerBody = log.lastElementChild.querySelector(".chat-answer");
+    }
+    answerBody.innerHTML = html;
+  };
+  postStream("/api/chat", { session_id: sessionId, message: question, language: langCode }, function(ev) {
+    if (ev.type !== "delta") return;
+    partial += ev.text;
+    showAnswer(md(partial));
+  }).then(function(data) {
     var sources = (data.sources && data.sources.length) ? renderSources(data.sources) : "";
-    log.insertAdjacentHTML("beforeend", bubble(t.assistant, md(data.answer) + sources, "var(--blue)"));
+    showAnswer(md(data.answer) + sources);
   }).catch(function(err) {
-    log.insertAdjacentHTML("beforeend", bubble(t.assistant, '<p style="margin:4px 0 0;color:var(--cri)">' + esc(err.message) + "</p>", "var(--blue)"));
+    showAnswer((partial ? md(partial) : "") + '<p style="margin:4px 0 0;color:var(--cri)">' + esc(err.message) + "</p>");
   }).then(function() {
     chatBusy = false;
     btn.disabled = false;
@@ -4346,7 +4448,8 @@ function renderResult() {
     $("#sourceCardSub").textContent = result.usedDocument
       ? t.questionAndDoc + " (" + result.docName + ")"
       : t.yourQuestion + ": " + q.slice(0, 120) + (q.length > 120 ? "…" : "");
-    $("#sourceList").innerHTML = renderSources(result.sources);
+    // While the answer is still streaming in, its sources are not known yet
+    $("#sourceList").innerHTML = result.streaming ? "" : renderSources(result.sources);
     return;
   }
 
@@ -4418,38 +4521,73 @@ function formatWhen(d, withTime) {
 
 // Full write-up under "Explain this": fetched from /api/explain the first time the
 // user opens it, then kept with the result (in the language it was written in)
+// It starts loading in the background as soon as the summary is shown (prefetchFull), so
+// it is usually ready, or already being written, by the time the user taps the button.
 var fullOpen = false;
+var fullPending = null; // { result, lang, text, promise } while /api/explain is writing it
+
+function fullPendingNow() {
+  return !!(fullPending && result && fullPending.result === result && fullPending.lang === langCode);
+}
+
 function renderFull() {
   var t = UI();
   var have = !!(result && result.full && result.fullLang === langCode);
+  var pending = !have && fullPendingNow();
+  var writing = pending && fullOpen; // opened while it is still being written: show it growing
   $("#fullTitle").textContent = t.fullTitle;
   $("#fullDesc").textContent = t.fullDesc;
-  $("#btnFull").textContent = !have ? t.fullLoad : fullOpen ? t.fullHide : t.fullShow;
-  $("#fullTxt").classList.toggle("hide", !(have && fullOpen));
-  $("#fullTxt").innerHTML = have ? md(result.full) : "";
+  $("#btnFull").disabled = writing;
+  $("#btnFull").textContent = writing ? t.working : !have ? t.fullLoad : fullOpen ? t.fullHide : t.fullShow;
+  $("#fullTxt").classList.toggle("hide", !((have || (writing && fullPending.text)) && fullOpen));
+  $("#fullTxt").innerHTML = have ? md(result.full) : writing ? md(fullPending.text) : "";
+}
+
+// Fetch (streamed) the full write-up of the current result in the current language.
+// Resolves with its text, or "" if it failed.
+function startFull() {
+  if (fullPendingNow()) return fullPending.promise;
+  var forResult = result, langAt = langCode;
+  var pending = { result: forResult, lang: langAt, text: "" };
+  pending.promise = postStream("/api/explain",
+    { text: forResult.text, language: langAt, cacheable: isSampleNotice(forResult.text) },
+    function(ev) {
+      if (ev.type !== "delta") return;
+      pending.text += ev.text;
+      if (fullPending === pending && fullOpen && result === forResult) renderFull();
+    }
+  ).then(function(data) {
+    endSessionId(data.session_id); // follow-up chat keeps using the explanation's own session
+    forResult.full = data.explanation;
+    forResult.fullLang = langAt; // the language it was written in, even if the user switched since
+    return data.explanation || "";
+  }).catch(function(err) {
+    // A background fetch fails quietly; only someone waiting for it hears about it
+    if (fullPending === pending && fullOpen && result === forResult) {
+      toast(err.message);
+      fullOpen = false;
+    }
+    return "";
+  }).then(function(text) {
+    if (fullPending === pending) fullPending = null;
+    if (result === forResult) renderFull();
+    return result === forResult ? text : "";
+  });
+  fullPending = pending;
+  return pending.promise;
+}
+
+function prefetchFull() {
+  if (result && result.mode === "explain" && !(result.full && result.fullLang === langCode)) startFull();
 }
 
 function loadFull() {
   if (!result || result.mode !== "explain") return Promise.resolve("");
-  if (result.full && result.fullLang === langCode) { fullOpen = true; renderFull(); return Promise.resolve(result.full); }
-  var btn = $("#btnFull"), forResult = result, langAt = langCode;
-  btn.disabled = true;
-  btn.textContent = UI().working;
-  return postJSON("/api/explain", { text: result.text, language: langAt }).then(function(data) {
-    endSessionId(data.session_id); // follow-up chat keeps using the explanation's own session
-    if (forResult !== result) return "";
-    result.full = data.explanation;
-    result.fullLang = langAt; // the language it was written in, even if the user switched since
-    fullOpen = true;
-    return result.full;
-  }).catch(function(err) {
-    toast(err.message);
-    return "";
-  }).then(function(text) {
-    btn.disabled = false;
-    renderFull();
-    return text;
-  });
+  fullOpen = true;
+  if (result.full && result.fullLang === langCode) { renderFull(); return Promise.resolve(result.full); }
+  var promise = startFull();
+  renderFull();
+  return promise;
 }
 
 // Render patient checklist steps
@@ -6346,25 +6484,30 @@ function agentScreenName() {
 
 // What is on screen, so "when is the deadline?" knows which notice is meant.
 // Patient names and phone numbers from the database are never included.
+// Kept short (about 1,500 characters): it is sent, and read by Gemini, on every turn.
+// Only what belongs to the current screen goes in, plus a short version of the result.
 function agentContext() {
-  var c = { notice_box: $("#txt").value.slice(0, 1500), attached_document: doc ? { name: doc.name, characters: doc.text.length } : null };
+  var screen = String(cur);
+  var cut = function(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n) + "…" : s; };
+  var c = { attached_document: doc ? { name: doc.name, characters: doc.text.length } : null };
+  if (screen === "2") c.notice_box = cut($("#txt").value, 600);
   if (result) {
     if (result.mode === "explain") {
       var e = result.explanation;
       c.result = {
-        mode: "explain", summary: e.summary, warning: e.warning, notice: e.notice, urgent: e.urgent.message,
-        key_points: e.key_points.map(function(p, i) { return { index: i, label: p.label, value: p.value, date: p.date }; }),
-        steps: e.steps
+        mode: "explain", summary: cut(e.summary, 400), warning: cut(e.warning, 160), urgent: cut(e.urgent.message, 160),
+        key_points: e.key_points.map(function(p, i) { return { index: i, label: p.label, value: cut(p.value, 80), date: p.date }; }),
+        steps: e.steps.map(function(s) { return cut(s, 80); })
       };
     } else {
-      c.result = { mode: result.mode, question: result.question, answer: String(result.answer || "").slice(0, 1800) };
+      c.result = { mode: result.mode, question: cut(result.question, 160), answer: cut(result.answer, 500) };
     }
   }
-  if (role === "donor") {
+  if (role === "donor" && ["d-home", "d-elig", "d-calc"].indexOf(screen) > -1) {
     c.eligibility = { answers: donorAnswers, result: $("#eligResultTitle").textContent };
     c.next_donation = $("#calcResDate").textContent;
   }
-  if (role === "coordinator" && triage) {
+  if (role === "coordinator" && triage && screen === "c-triage") {
     var f = triage.extracted_fields, v = triage.validation;
     c.triage = { status: v.status, missing_fields: v.missing_fields, follow_up_questions: v.follow_up_questions,
       blood_group: f.blood_group_required, units: f.units_required, hospital: f.hospital_name,
@@ -6484,6 +6627,8 @@ var AGENT_RUN = {
     });
   },
   ask: function(a) {
+    // The server is already answering it in the same request: show that answer
+    if (a.server_answer && agentAnswer) return agentServerAnswer(a, agentAnswer);
     if (String(cur) !== "2") go(2);
     agentClickMode("ask");
     if (role === "donor") { donorTopic = DONOR_TOPICS.indexOf(a.topic) > -1 ? a.topic : ""; renderDonorTopics(); }
@@ -6497,7 +6642,8 @@ var AGENT_RUN = {
     var bubbles = $$("#chatLog > div").length;
     $("#chatInput").value = a.text;
     $("#chatSend").click();
-    return waitFor(function() { return $$("#chatLog > div").length >= bubbles + 2; }).then(function() {
+    // The answer bubble appears with its first words: wait until it is finished
+    return waitFor(function() { return !chatBusy && $$("#chatLog > div").length >= bubbles + 2; }).then(function() {
       var last = $$("#chatLog > div").pop();
       return last ? speakableText(last.innerText.replace(/^[^\n]*\n/, "")) : "";
     });
@@ -6592,33 +6738,27 @@ function agentRunActions(actions) {
 
 // --- one turn: audio or typed text -> backend -> actions -> speech ---
 
+// The server streams each turn: "transcript" (shown as soon as the words are known),
+// then "turn" (reply + actions). A knowledge-base question is answered by the server in
+// the same request: "answer_delta" pieces, then "answer". agentAnswer holds that answer
+// for the ask action of the current turn.
+var agentAnswer = null;
+var agentWavOnly = false; // Gemini refused the compressed recording once: send WAV from now on
+
 function agentSend(audioBlob, typed) {
   if (agentBusy) return;
   agentBusy = true;
   $("#agentMic").disabled = true;
   agentStatus(UI().agentThinking);
-  var form = new FormData();
-  if (audioBlob) form.append("audio", audioBlob, "speech.wav");
-  form.append("text", typed || "");
-  form.append("role", role);
-  form.append("language", langCode);
-  form.append("screen", agentScreenName());
-  form.append("context", JSON.stringify(agentContext()));
-  form.append("history", JSON.stringify(agentHistory.slice(-8)));
   if (typed) agentSay("you", typed);
 
-  api("/api/voice-agent", { method: "POST", body: form }).then(function(data) {
-    if (audioBlob && data.transcript) agentSay("you", data.transcript);
-    agentHistory.push({ role: "user", text: data.transcript || typed || "" });
-    var replyLang = data.reply_language || langCode;
-    agentStatus(data.actions.length ? UI().agentWorking : "");
-    return agentRunActions(data.actions).then(function(extra) {
-      var spoken = [data.reply, extra].filter(Boolean).join(" ");
-      if (spoken) agentSay("bot", spoken, replyLang);
-      agentHistory.push({ role: "assistant", text: spoken });
-      agentStatus(UI().agentTap);
-      if (agentAutoRead) agentSpeak(spoken, replyLang);
-    });
+  agentTurn(audioBlob, typed).catch(function(err) {
+    // This Gemini model would not take the browser's compressed recording: send it as WAV
+    if (err.detail === "unsupported_audio" && audioBlob && !/wav/.test(audioBlob.type)) {
+      agentWavOnly = true;
+      return agentToWav(audioBlob).then(function(wav) { return agentTurn(wav, typed); });
+    }
+    throw err;
   }).catch(function(err) {
     $("#agentLog").insertAdjacentHTML("beforeend", '<div class="agent-msg err">' + esc(err.message) + "</div>");
     agentStatus(UI().agentTap);
@@ -6628,7 +6768,128 @@ function agentSend(audioBlob, typed) {
   });
 }
 
-// --- recording: any browser format -> 16 kHz mono WAV (Gemini accepts it everywhere) ---
+function agentTurn(audioBlob, typed) {
+  var form = new FormData();
+  if (audioBlob) {
+    var ext = /wav/.test(audioBlob.type) ? "wav" : /ogg/.test(audioBlob.type) ? "ogg" : /mp4|aac/.test(audioBlob.type) ? "m4a" : "webm";
+    form.append("audio", audioBlob, "speech." + ext);
+  }
+  form.append("text", typed || "");
+  form.append("role", role);
+  form.append("language", langCode);
+  form.append("screen", agentScreenName());
+  form.append("context", JSON.stringify(agentContext()));
+  form.append("history", JSON.stringify(agentHistory.slice(-4)));
+  form.append("stream", "true");
+
+  var answer = { text: "", onDelta: null };
+  answer.promise = new Promise(function(resolve) { answer.resolve = resolve; });
+  agentAnswer = answer;
+  var acting = null, heard = false;
+
+  return apiStream("/api/voice-agent", { method: "POST", body: form }, function(ev) {
+    if (ev.type === "transcript") {
+      if (audioBlob) { agentSay("you", ev.text); heard = true; }
+    } else if (ev.type === "turn") {
+      acting = agentHandleTurn(ev, audioBlob, typed, heard);
+    } else if (ev.type === "answer_delta") {
+      answer.text += ev.text;
+      if (answer.onDelta) answer.onDelta(answer.text);
+    } else if (ev.type === "answer") {
+      answer.resolve(ev);
+    }
+  }).then(function() {
+    answer.resolve(null); // no answer came (nothing to answer): the ask action stops waiting
+    if (!acting) throw new Error(XUI().errGeneric);
+    return acting;
+  }, function(err) {
+    answer.resolve({ error: err.message });
+    if (acting) return acting; // the reply is already out; the ask action reports the failure
+    throw err;
+  });
+}
+
+function agentHandleTurn(data, audioBlob, typed, heard) {
+  if (audioBlob && data.transcript && !heard) agentSay("you", data.transcript);
+  agentHistory.push({ role: "user", text: data.transcript || typed || "" });
+  var replyLang = data.reply_language || langCode;
+  agentStatus(data.actions.length ? UI().agentWorking : "");
+  return agentRunActions(data.actions).then(function(extra) {
+    var spoken = [data.reply, extra].filter(Boolean).join(" ");
+    if (spoken) agentSay("bot", spoken, replyLang);
+    agentHistory.push({ role: "assistant", text: spoken });
+    agentStatus(UI().agentTap);
+    if (agentAutoRead) agentSpeak(spoken, replyLang);
+  });
+}
+
+// An ask action the server answers itself: open the Ask screen with the question, show
+// the answer on the result screen as it streams in, and return it to be spoken.
+function agentServerAnswer(a, answer) {
+  if (String(cur) !== "2") go(2);
+  agentClickMode("ask");
+  if (role === "donor") { donorTopic = DONOR_TOPICS.indexOf(a.topic) > -1 ? a.topic : ""; renderDonorTopics(); }
+  $("#txt").value = a.text || "";
+  count();
+  // Same safety check as the Ask button: patient questions about medicines or symptoms
+  if (role !== "donor" && checkSymptomOrMedication(a.text || "")) {
+    answer.promise.then(function(ev) { if (ev && ev.session_id) endSessionId(ev.session_id); });
+    go("s-notsure");
+    return $("#notSureHeroTitle").textContent + ". " + $("#notSureHeroDesc").textContent;
+  }
+  var shown = null;
+  var show = function(text) {
+    if (!shown) {
+      endSession();
+      shown = result = {
+        mode: "ask", text: a.text, question: a.text, usedDocument: false, docName: "",
+        sessionId: null, explanation: null, answer: text, sources: [], streaming: true
+      };
+      done = [];
+      fullOpen = false;
+      $("#chatLog").innerHTML = "";
+      renderResult();
+      go(3);
+    } else if (result === shown) {
+      shown.answer = text;
+      $("#sumTxt").innerHTML = md(text);
+    }
+  };
+  if (answer.text) show(answer.text);
+  answer.onDelta = show;
+  return answer.promise.then(function(ev) {
+    answer.onDelta = null;
+    if (!ev || ev.error || !ev.answer) {
+      toast(ev && ev.error ? ev.error : XUI().errGeneric);
+      if (shown && result === shown) clearResult();
+      return "";
+    }
+    if (shown && result !== shown) { endSessionId(ev.session_id); return ""; } // something newer is on screen
+    show(ev.answer);
+    shown.answer = ev.answer;
+    shown.sources = ev.sources || [];
+    shown.sessionId = ev.session_id;
+    shown.streaming = false;
+    renderResult();
+    return speakableText(ev.answer);
+  });
+}
+
+// --- recording: the browser's own compressed format (Opus: about 10 times smaller than
+// WAV). If Gemini refuses it, the recording is converted to 16 kHz mono WAV instead,
+// which Gemini accepts everywhere. ---
+
+// Recording formats in order of preference: OGG/Opus is on Gemini's list of audio types
+var AGENT_RECORD_TYPES = ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/mp4"];
+
+function agentToWav(blob) {
+  return blob.arrayBuffer().then(function(buf) {
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    var ctx = new Ctx();
+    return ctx.decodeAudioData(buf).then(function(decoded) { ctx.close(); return encodeWav(decoded); },
+      function(err) { ctx.close(); throw err; });
+  });
+}
 
 function encodeWav(audioBuffer) {
   var rate = 16000, ratio = audioBuffer.sampleRate / rate;
@@ -6665,7 +6926,13 @@ function agentStartRecording() {
   navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream) {
     agentStream = stream;
     var chunks = [];
-    agentRecorder = new MediaRecorder(stream);
+    var preferred = window.MediaRecorder.isTypeSupported
+      ? AGENT_RECORD_TYPES.filter(function(t) { return MediaRecorder.isTypeSupported(t); })[0] : "";
+    try {
+      agentRecorder = preferred ? new MediaRecorder(stream, { mimeType: preferred }) : new MediaRecorder(stream);
+    } catch (e) {
+      agentRecorder = new MediaRecorder(stream);
+    }
     agentRecorder.ondataavailable = function(e) { if (e.data.size) chunks.push(e.data); };
     agentRecorder.onstop = function() {
       stream.getTracks().forEach(function(t) { t.stop(); });
@@ -6674,11 +6941,8 @@ function agentStartRecording() {
       var blob = new Blob(chunks, { type: agentRecorder.mimeType || "audio/webm" });
       if (!blob.size) { agentStatus(UI().agentTap); return; }
       agentStatus(UI().agentThinking);
-      blob.arrayBuffer().then(function(buf) {
-        var Ctx = window.AudioContext || window.webkitAudioContext;
-        var ctx = new Ctx();
-        return ctx.decodeAudioData(buf).then(function(decoded) { ctx.close(); return encodeWav(decoded); });
-      }).then(function(wav) { agentSend(wav, ""); }, function() {
+      if (!agentWavOnly) { agentSend(blob, ""); return; }
+      agentToWav(blob).then(function(wav) { agentSend(wav, ""); }, function() {
         agentSend(blob, ""); // could not convert: send the browser's own format
       });
     };
@@ -6971,6 +7235,29 @@ document.addEventListener("DOMContentLoaded", function() {
     var reqMode = mode;
     var roleAt = role, langAt = langCode;
     var text, request;
+    var stillCurrent = function() { return doc === attached && role === roleAt && langCode === langAt; };
+    // Ask answers stream in: the result screen opens with the first words
+    var shown = null, partial = "";
+    var onAskEvent = function(ev) {
+      if (ev.type !== "delta" || !stillCurrent()) return;
+      partial += ev.text;
+      if (!shown) {
+        endSession();
+        shown = result = {
+          mode: "ask", text: text, question: val, usedDocument: !!attached,
+          docName: attached ? attached.name : "", sessionId: null, explanation: null,
+          answer: partial, sources: [], streaming: true
+        };
+        done = [];
+        fullOpen = false;
+        $("#chatLog").innerHTML = "";
+        renderResult();
+        go(3);
+      } else if (result === shown) {
+        shown.answer = partial;
+        $("#sumTxt").innerHTML = md(partial);
+      }
+    };
 
     // A pasted notice or report in "Ask" mode would be treated as a question and answered
     // from the knowledge base instead of being explained. Long text with no question in
@@ -6995,13 +7282,13 @@ document.addEventListener("DOMContentLoaded", function() {
         return;
       }
       text = val + (attached ? (val ? "\n\n" : "") + "— " + attached.name + " —\n" + attached.text : "");
-      request = postJSON("/api/platform-ask", {
+      request = postStream("/api/platform-ask", {
         role: role === "donor" ? "donor" : "patient",
         topic: role === "donor" ? donorTopic : "",
         question: val,
         document_text: attached ? attached.text : "",
         language: langCode
-      });
+      }, onAskEvent);
     } else {
       // The attached document plus anything typed in the box
       text = [attached ? attached.text : "", val].filter(Boolean).join("\n\n");
@@ -7010,7 +7297,7 @@ document.addEventListener("DOMContentLoaded", function() {
         $("#txt").focus();
         return;
       }
-      request = postJSON("/api/explain-structured", { text: text, language: langCode });
+      request = postJSON("/api/explain-structured", { text: text, language: langCode, cacheable: isSampleNotice(text) });
     }
 
     var label = btn.textContent;
@@ -7019,8 +7306,18 @@ document.addEventListener("DOMContentLoaded", function() {
 
     request.then(function(data) {
       // The user deleted the document or switched role/language meanwhile: drop this answer
-      if (doc !== attached || role !== roleAt || langCode !== langAt) {
+      if (!stillCurrent()) {
         endSessionId(data.session_id);
+        return;
+      }
+      if (shown) {
+        // The streamed answer is already on screen: complete it (sources, follow-up session)
+        if (result !== shown) { endSessionId(data.session_id); return; } // something newer replaced it
+        shown.answer = data.answer;
+        shown.sources = data.sources || [];
+        shown.sessionId = data.session_id;
+        shown.streaming = false;
+        renderResult();
         return;
       }
       endSession();
@@ -7040,8 +7337,11 @@ document.addEventListener("DOMContentLoaded", function() {
       $("#chatLog").innerHTML = "";
       renderResult();
       go(3);
+      if (reqMode === "explain") prefetchFull(); // the full write-up starts now, not when tapped
     }).catch(function(err) {
       toast(err.message);
+      // A stream that broke halfway: the partial answer can't be followed up, so drop it
+      if (shown && result === shown) clearResult();
     }).then(function() {
       btn.disabled = false;
       btn.textContent = label;
