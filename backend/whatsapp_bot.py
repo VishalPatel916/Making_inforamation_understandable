@@ -21,7 +21,7 @@ import threading
 import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -74,7 +74,7 @@ TEXT = {
         "no_location": "OK, we will continue without your location.",
         "nearest": "Nearest hospital in our network:\n*{name}*, {city}{distance}",
         "nearest_far": "This is far from you. Type *help* to talk to a volunteer.",
-        "patient_menu": "How can we help?\n1. I need blood\n2. Explain my report",
+        "patient_menu": "How can we help?\n1. I need blood\n2. Explain my report\n3. My reminders",
         "use_nearest": "Or send 1 for {name}.",
         "donor_menu": "How can we help?\n1. Sign up to donate\n2. Ask a question",
         "ask_doubt": "What is your question about donating blood? Type it or send a voice note.",
@@ -154,6 +154,26 @@ TEXT = {
         "thanks_donated": "Thank you for donating. You may be able to donate again after {date}.",
         "ask_explain": "Send a photo of your report, or type your question.",
         "explain_more": "This is not medical advice. Please ask your doctor.\n\nSend another report or question, or type *menu*.",
+        "reminders_list": "*Your reminders*\n{items}",
+        "reminders_none": "You have no reminders yet.",
+        "reminders_menu": "What would you like to do?\n1. Add a reminder\n2. Clear all reminders\n3. Back to the menu",
+        "r_what": "What should I remind you about? For example: Folvite tablet, or Thalassemia OPD visit.",
+        "r_repeat": "How often?\n1. Every day\n2. Once, on a date\n3. Every few weeks",
+        "r_weeks": "Every how many weeks? Send a number, for example 3.",
+        "r_date": "On which date? For example: tomorrow, or 25/12/2026",
+        "r_time": "At what time? For example: 8 am, or 17:30",
+        "r_saved_daily": "Done. I will remind you about *{what}* every day at {time}.",
+        "r_saved_once": "Done. I will remind you about *{what}* on {date} at {time}, and the evening before.",
+        "r_saved_weeks": "Done. I will remind you about *{what}* every {weeks} weeks from {date} at {time}, and the evening before each time.",
+        "r_cleared": "All your reminders are cleared.",
+        "r_due_daily": "Reminder: *{what}* ({time}).\nTake only as your doctor advised.",
+        "r_due_today": "Reminder: *{what}* today at {time}.",
+        "r_due_tomorrow": "Reminder: *{what}* tomorrow at {time}.",
+        "r_offer": "The report mentions *{what}* on {date}. Shall I remind you the evening before and on the day?\n1. Yes\n2. No",
+        "r_off": "OK, no reminder.",
+        "r_item_daily": "- {what}: every day at {time}",
+        "r_item_once": "- {what}: {date} at {time}",
+        "r_item_weeks": "- {what}: every {weeks} weeks, next {date} at {time}",
     },
     "hi": {
         "consent": "हम आपकी जानकारी और लोकेशन सिर्फ़ रक्त और सहायता की व्यवस्था के लिए इस्तेमाल करते हैं। क्या यह ठीक है?\n1. हाँ\n2. नहीं",
@@ -164,7 +184,7 @@ TEXT = {
         "no_location": "ठीक है, हम बिना लोकेशन के आगे बढ़ते हैं।",
         "nearest": "हमारे नेटवर्क का सबसे नज़दीकी अस्पताल:\n*{name}*, {city}{distance}",
         "nearest_far": "यह आपसे दूर है। स्वयंसेवक से बात करने के लिए *help* लिखें।",
-        "patient_menu": "हम कैसे मदद करें?\n1. मुझे खून चाहिए\n2. मेरी रिपोर्ट समझाएँ",
+        "patient_menu": "हम कैसे मदद करें?\n1. मुझे खून चाहिए\n2. मेरी रिपोर्ट समझाएँ\n3. मेरे रिमाइंडर",
         "use_nearest": "या {name} के लिए 1 भेजें।",
         "donor_menu": "हम कैसे मदद करें?\n1. रक्तदान के लिए नाम लिखवाएँ\n2. सवाल पूछें",
         "ask_doubt": "रक्तदान के बारे में आपका क्या सवाल है? लिखें या बोलकर भेजें।",
@@ -244,6 +264,26 @@ TEXT = {
         "thanks_donated": "रक्तदान के लिए धन्यवाद। आप शायद {date} के बाद फिर रक्तदान कर सकते हैं।",
         "ask_explain": "अपनी रिपोर्ट की फ़ोटो भेजें या अपना सवाल लिखें।",
         "explain_more": "यह चिकित्सीय सलाह नहीं है। कृपया अपने डॉक्टर से पूछें।\n\nदूसरी रिपोर्ट या सवाल भेजें, या *menu* लिखें।",
+        "reminders_list": "*आपके रिमाइंडर*\n{items}",
+        "reminders_none": "अभी आपका कोई रिमाइंडर नहीं है।",
+        "reminders_menu": "आप क्या करना चाहेंगे?\n1. रिमाइंडर जोड़ें\n2. सभी रिमाइंडर हटाएँ\n3. मेनू पर वापस",
+        "r_what": "मैं आपको किस बात की याद दिलाऊँ? जैसे: फोलविट की गोली, या थैलेसीमिया OPD जाना।",
+        "r_repeat": "कितनी बार?\n1. हर दिन\n2. एक बार, किसी तारीख को\n3. हर कुछ हफ़्तों में",
+        "r_weeks": "हर कितने हफ़्ते में? एक संख्या भेजें, जैसे 3।",
+        "r_date": "किस तारीख को? जैसे: कल, या 25/12/2026",
+        "r_time": "किस समय? जैसे: सुबह 8 बजे, या 17:30",
+        "r_saved_daily": "हो गया। मैं आपको हर दिन {time} पर *{what}* की याद दिलाऊँगा।",
+        "r_saved_once": "हो गया। मैं आपको {date} को {time} पर *{what}* की याद दिलाऊँगा, और एक शाम पहले भी।",
+        "r_saved_weeks": "हो गया। मैं आपको {date} से हर {weeks} हफ़्ते में {time} पर *{what}* की याद दिलाऊँगा, और हर बार एक शाम पहले भी।",
+        "r_cleared": "आपके सभी रिमाइंडर हटा दिए गए हैं।",
+        "r_due_daily": "याद दिलाना: *{what}* ({time})।\nसिर्फ़ डॉक्टर की सलाह के अनुसार लें।",
+        "r_due_today": "याद दिलाना: आज {time} पर *{what}*।",
+        "r_due_tomorrow": "याद दिलाना: कल {time} पर *{what}*।",
+        "r_offer": "रिपोर्ट में {date} को *{what}* लिखा है। क्या मैं एक शाम पहले और उसी दिन याद दिलाऊँ?\n1. हाँ\n2. नहीं",
+        "r_off": "ठीक है, कोई रिमाइंडर नहीं।",
+        "r_item_daily": "- {what}: हर दिन {time}",
+        "r_item_once": "- {what}: {date}, {time}",
+        "r_item_weeks": "- {what}: हर {weeks} हफ़्ते, अगली बार {date}, {time}",
     },
     "te": {
         "consent": "మీ వివరాలు మరియు లొకేషన్‌ను రక్తం మరియు సహాయం ఏర్పాటు చేయడానికి మాత్రమే ఉపయోగిస్తాము. ఇది సరేనా?\n1. అవును\n2. కాదు",
@@ -254,7 +294,7 @@ TEXT = {
         "no_location": "సరే, లొకేషన్ లేకుండా కొనసాగుదాం.",
         "nearest": "మా నెట్‌వర్క్‌లో దగ్గరి ఆసుపత్రి:\n*{name}*, {city}{distance}",
         "nearest_far": "ఇది మీకు దూరంగా ఉంది. వాలంటీర్‌తో మాట్లాడటానికి *help* అని పంపండి.",
-        "patient_menu": "మేము ఎలా సహాయం చేయాలి?\n1. నాకు రక్తం కావాలి\n2. నా రిపోర్ట్ వివరించండి",
+        "patient_menu": "మేము ఎలా సహాయం చేయాలి?\n1. నాకు రక్తం కావాలి\n2. నా రిపోర్ట్ వివరించండి\n3. నా రిమైండర్లు",
         "use_nearest": "లేదా {name} కోసం 1 పంపండి.",
         "donor_menu": "మేము ఎలా సహాయం చేయాలి?\n1. రక్తదానానికి పేరు నమోదు చేయండి\n2. ప్రశ్న అడగండి",
         "ask_doubt": "రక్తదానం గురించి మీ ప్రశ్న ఏమిటి? టైప్ చేయండి లేదా మాట్లాడి పంపండి.",
@@ -334,6 +374,26 @@ TEXT = {
         "thanks_donated": "రక్తదానం చేసినందుకు ధన్యవాదాలు. మీరు {date} తర్వాత మళ్ళీ చేయగలరు అనిపిస్తోంది.",
         "ask_explain": "మీ రిపోర్ట్ ఫోటో పంపండి లేదా మీ ప్రశ్న టైప్ చేయండి.",
         "explain_more": "ఇది వైద్య సలహా కాదు. దయచేసి మీ డాక్టర్‌ను అడగండి.\n\nమరో రిపోర్ట్ లేదా ప్రశ్న పంపండి, లేదా *menu* అని పంపండి.",
+        "reminders_list": "*మీ రిమైండర్లు*\n{items}",
+        "reminders_none": "మీకు ఇంకా రిమైండర్లు లేవు.",
+        "reminders_menu": "మీరు ఏమి చేయాలనుకుంటున్నారు?\n1. రిమైండర్ జోడించండి\n2. అన్ని రిమైండర్లు తొలగించండి\n3. మెనూకి తిరిగి",
+        "r_what": "దేని గురించి గుర్తు చేయాలి? ఉదా: ఫోలివిట్ మాత్ర, లేదా తలసేమియా OPD సందర్శన.",
+        "r_repeat": "ఎంత తరచుగా?\n1. ప్రతి రోజు\n2. ఒకసారి, ఒక తేదీన\n3. కొన్ని వారాలకు ఒకసారి",
+        "r_weeks": "ఎన్ని వారాలకు ఒకసారి? ఒక సంఖ్య పంపండి, ఉదా: 3.",
+        "r_date": "ఏ తేదీన? ఉదా: రేపు, లేదా 25/12/2026",
+        "r_time": "ఏ సమయానికి? ఉదా: ఉదయం 8, లేదా 17:30",
+        "r_saved_daily": "అయింది. ప్రతి రోజు {time}కి *{what}* గురించి గుర్తు చేస్తాను.",
+        "r_saved_once": "అయింది. {date}న {time}కి *{what}* గురించి గుర్తు చేస్తాను, ముందు రోజు సాయంత్రం కూడా.",
+        "r_saved_weeks": "అయింది. {date} నుండి ప్రతి {weeks} వారాలకు {time}కి *{what}* గురించి గుర్తు చేస్తాను, ప్రతిసారి ముందు రోజు సాయంత్రం కూడా.",
+        "r_cleared": "మీ అన్ని రిమైండర్లు తొలగించబడ్డాయి.",
+        "r_due_daily": "గుర్తు: *{what}* ({time}).\nడాక్టర్ సూచించినట్లు మాత్రమే తీసుకోండి.",
+        "r_due_today": "గుర్తు: ఈ రోజు {time}కి *{what}*.",
+        "r_due_tomorrow": "గుర్తు: రేపు {time}కి *{what}*.",
+        "r_offer": "రిపోర్ట్‌లో {date}న *{what}* ఉంది. ముందు రోజు సాయంత్రం, ఆ రోజున గుర్తు చేయాలా?\n1. అవును\n2. వద్దు",
+        "r_off": "సరే, రిమైండర్ లేదు.",
+        "r_item_daily": "- {what}: ప్రతి రోజు {time}",
+        "r_item_once": "- {what}: {date}, {time}",
+        "r_item_weeks": "- {what}: ప్రతి {weeks} వారాలకు, తదుపరి {date}, {time}",
     },
 }
 
@@ -362,6 +422,7 @@ LANGUAGE_WORDS = {"language", "भाषा", "భాష"}
 STATUS_WORDS = {"status", "स्थिति", "స్థితి"}
 DONE_WORDS = {"done", "arranged", "मिल गया", "हो गया", "దొరికింది", "అయింది"}
 DELETE_WORDS = {"delete", "हटाएँ", "తొలగించు"}
+REMINDER_WORDS = {"reminders", "reminder", "रिमाइंडर", "రిమైండర్", "రిమైండర్లు"}
 GREETINGS = {"hi", "hello", "hey", "namaste", "namaskar", "नमस्ते", "నమస్కారం"}
 
 DATE_WORDS = {"आज": "today", "अभी": "today", "कल": "tomorrow", "ఈరోజు": "today", "వెంటనే": "today",
@@ -426,10 +487,82 @@ def parse_needed_by(text: str) -> Optional[str]:
     return value if value and value >= date.today().isoformat() else None
 
 
+# A time of day, typed or said: "8 am", "8:30 pm", "17:30", "सुबह 8", "రాత్రి 9".
+PM_WORDS = ("शाम", "रात", "दोपहर", "sham", "raat", "సాయంత్రం", "రాత్రి", "మధ్యాహ్నం")
+AM_WORDS = ("सुबह", "subah", "ఉదయం", "udayam")
+
+
+def parse_time(text: str) -> Optional[str]:
+    said = text.casefold()
+    match = re.search(r"(\d{1,2})(?:\s*[:.]\s*(\d{2}))?", said)
+    if not match:
+        return None
+    hour, minute = int(match.group(1)), int(match.group(2) or 0)
+    latin = set(re.findall(r"[a-z]+", said.replace(".", "")))
+    pm = bool(latin & {"pm", "evening", "night"}) or any(w in said for w in PM_WORDS)
+    am = bool(latin & {"am", "morning"}) or any(w in said for w in AM_WORDS)
+    if pm and hour < 12:
+        hour += 12
+    elif am and hour == 12:
+        hour = 0
+    return f"{hour:02d}:{minute:02d}" if hour < 24 and minute < 60 else None
+
+
+def show_time(hhmm: str, lang: str) -> str:
+    """08:00 -> "8:00 am" in English; Hindi and Telugu use the 24-hour clock."""
+    hour, minute = map(int, hhmm.split(":"))
+    if lang != "en":
+        return hhmm
+    return f"{(hour % 12) or 12}:{minute:02d} {'am' if hour < 12 else 'pm'}"
+
+
+# Reminder messages go out at these points around a dated reminder.
+EVENING_BEFORE = "18:00"
+REMINDER_LATE_SECONDS = 6 * 3600  # after the bot was off longer than this, skip the stale reminder
+
+
+# Number words people say in a voice note or type out: English, Hindi (both scripts) and Telugu.
+NUMBER_WORDS = {
+    1: ("one", "ek", "एक", "okati", "ఒకటి", "ఒక"),
+    2: ("two", "do", "दो", "rendu", "రెండు"),
+    3: ("three", "teen", "तीन", "moodu", "mudu", "మూడు"),
+    4: ("four", "char", "chaar", "चार", "nalugu", "నాలుగు"),
+    5: ("five", "paanch", "panch", "पांच", "पाँच", "aidu", "ఐదు"),
+    6: ("six", "chhe", "chhah", "छह", "छः", "aaru", "ఆరు"),
+    7: ("seven", "saat", "सात", "edu", "ఏడు"),
+    8: ("eight", "aath", "आठ", "enimidi", "ఎనిమిది"),
+    9: ("nine", "nau", "नौ", "tommidi", "తొమ్మిది"),
+    10: ("ten", "das", "दस", "padi", "పది"),
+}
+
+
 def parse_units(text: str) -> Optional[int]:
     match = re.search(r"\d+", text)
     units = int(match.group()) if match else None
+    if units is None and len(text.split()) <= 6:
+        # "two units", "do unit", "రెండు యూనిట్లు": only in a short answer, so a sentence like
+        # "what do I do" is not read as 2.
+        # Split on spaces, not \w: Hindi and Telugu vowel signs are not \w characters.
+        words = {w.strip(".,!?।:;\"'") for w in text.casefold().split()}
+        units = next((n for n, names in NUMBER_WORDS.items() if words & set(names)), None)
     return units if units and 1 <= units <= MAX_UNITS else None
+
+
+# A blood group said aloud: "b plus", "बी पॉजिटिव", "బి పాజిటివ్".
+SPOKEN_GROUP_PARTS = (
+    # (?<!\S) / (?!\S) instead of \b: Hindi and Telugu vowel signs are not \w characters.
+    (r"एबी|ఏబీ|ఎబి", "AB"), (r"(?<!\S)(?:बी|బి|బీ)(?!\S)", "B"),
+    (r"(?<!\S)(?:ए|ఏ|ఎ)(?!\S)", "A"), (r"(?<!\S)(?:ओ|ఓ|ఒ)(?!\S)", "O"),
+    (r"plus|पॉजिटिव|पॉज़िटिव|पाजिटिव|पॉजिटिव्ह|పాజిటివ్|పాసిటివ్", "+"),
+    (r"minus|नेगेटिव|नेगटिव|నెగటివ్|నెగెటివ్", "-"),
+)
+
+
+def spoken_blood_group(text: str) -> Optional[str]:
+    said = text.casefold()
+    for pattern, symbol in SPOKEN_GROUP_PARTS:
+        said = re.sub(pattern, f" {symbol} ", said)
+    return bs.normalize_blood_group(re.sub(r"\s+", "", said)) or bs.normalize_blood_group(said)
 
 
 def valid_mobile(value) -> Optional[str]:
@@ -783,7 +916,7 @@ class BotStore:
         self.lock = threading.RLock()
         self._sender_locks: dict[str, threading.Lock] = {}
         self.data = {"conversations": {}, "donors": {}, "pending": {}, "approved": {}, "profiles": {},
-                     "next_ref": 1}
+                     "reminders": {}, "next_ref": 1}
         if self.path.is_file():
             self.data.update(json.loads(self.path.read_text(encoding="utf-8")))
 
@@ -834,6 +967,8 @@ class BotServices:
     delete_profiles: Callable[[str], None] = lambda phone: None                  # (phone) both roles
     on_saved: Callable[[str], None] = lambda req_id: None  # (request id) alert in-app donors and the NGO
     volunteers: tuple[str, ...] = ()
+    # Upcoming dated visits in a report: (document, language) -> [{"what", "date", "time"}]
+    find_appointments: Callable[[str, str], list] = lambda text, lang: []
     hospitals: list[dict] = field(default_factory=load_hospitals)
     helpline: str = ""
     clock: Callable[[], float] = time.time
@@ -914,6 +1049,9 @@ class Bot:
             conv["step_before_delete"] = conv["step"]
             self._go(conv, "delete_confirm")
             self._say(sender, conv, "ask_delete")
+            return
+        if conv.get("consent") and command in REMINDER_WORDS:
+            self._show_reminders(sender, conv)
             return
         if command in HELP_WORDS and conv.get("lang"):
             self._hand_over(sender, conv, "asked for help")
@@ -1222,6 +1360,8 @@ class Bot:
         elif choice == "2":
             self._go(conv, "explain_input")
             self._say(sender, conv, "ask_explain")
+        elif choice == "3":
+            self._show_reminders(sender, conv)
         else:
             self._retry(sender, conv, "patient_menu")
 
@@ -1374,7 +1514,7 @@ class Bot:
         name = conv["field"]
         value = None
         if name == "blood_group_required":
-            value = bs.normalize_blood_group(text)
+            value = bs.normalize_blood_group(text) or spoken_blood_group(text)
         elif name == "units_required":
             value = parse_units(text)
         elif name == "attendant_contact":
@@ -1658,6 +1798,182 @@ class Bot:
         self.services.send(sender, self._slow(self.services.answer, document, conv["lang"]))
         self._say(sender, conv, "doubt_more" if conv.get("role") == "donor" else "explain_more")
         conv["fails"] = 0
+        if conv.get("role") != "donor":
+            self._offer_report_reminder(sender, conv, document)
+
+    # -- reminders (medicines, appointments, transfusions) --------------------
+    # Each reminder: {"what", "kind": daily|once|weeks, "time": "HH:MM", "date": next occurrence,
+    # "weeks": n, "lang", "last": epoch of the last message sent (or of creation)}.
+    # The bot only reminds what the person typed (or agreed to from a report); it never
+    # suggests a medicine or dose.
+
+    def _reminders(self, sender: str) -> list:
+        return self.store.data.setdefault("reminders", {}).setdefault(sender, [])
+
+    def _reminder_line(self, rem: dict, lang: str) -> str:
+        values = {"what": rem["what"], "time": show_time(rem["time"], lang), "weeks": rem.get("weeks"),
+                  "date": bs.display_date(rem.get("date"), lang) if rem.get("date") else ""}
+        return TEXT[lang][f"r_item_{rem['kind']}"].format(**values)
+
+    def _show_reminders(self, sender: str, conv: dict) -> None:
+        lang = conv["lang"]
+        items = [self._reminder_line(r, lang) for r in self._reminders(sender)]
+        listing = self._t(conv, "reminders_list", items="\n".join(items)) if items else self._t(conv, "reminders_none")
+        self._go(conv, "reminders")
+        self.services.send(sender, f"{listing}\n\n{self._t(conv, 'reminders_menu')}")
+
+    def _step_reminders(self, sender, conv, text, media_url, media_type):
+        choice = word(text)
+        if choice == "1":
+            conv["new_reminder"] = {}
+            self._go(conv, "r_what")
+            self._say(sender, conv, "r_what")
+        elif choice == "2":
+            self.store.data.setdefault("reminders", {}).pop(sender, None)
+            self._say(sender, conv, "r_cleared")
+            self._go(conv, "patient_menu")
+            self._say(sender, conv, "patient_menu")
+        elif choice == "3":
+            self._go(conv, "patient_menu")
+            self._say(sender, conv, "patient_menu")
+        else:
+            self._retry(sender, conv, "reminders_menu")
+
+    def _step_r_what(self, sender, conv, text, media_url, media_type):
+        what = text.strip()
+        if len(what) < 2 or media_url:
+            self._retry(sender, conv, "r_what")
+            return
+        conv["new_reminder"] = {"what": what[:80]}
+        self._go(conv, "r_repeat")
+        self._say(sender, conv, "r_repeat")
+
+    def _step_r_repeat(self, sender, conv, text, media_url, media_type):
+        kind = {"1": "daily", "2": "once", "3": "weeks"}.get(word(text))
+        if not kind:
+            self._retry(sender, conv, "r_repeat")
+            return
+        conv["new_reminder"]["kind"] = kind
+        if kind == "daily":
+            self._go(conv, "r_time")
+            self._say(sender, conv, "r_time")
+        elif kind == "weeks":
+            self._go(conv, "r_weeks")
+            self._say(sender, conv, "r_weeks")
+        else:
+            self._go(conv, "r_date")
+            self._say(sender, conv, "r_date")
+
+    def _step_r_weeks(self, sender, conv, text, media_url, media_type):
+        weeks = parse_units(text)
+        if not weeks or weeks > 12:
+            self._retry(sender, conv, "r_weeks")
+            return
+        conv["new_reminder"]["weeks"] = weeks
+        self._go(conv, "r_date")
+        self._say(sender, conv, "r_date")
+
+    def _step_r_date(self, sender, conv, text, media_url, media_type):
+        when = parse_needed_by(text)
+        if not when:
+            self._retry(sender, conv, "r_date")
+            return
+        conv["new_reminder"]["date"] = when
+        self._go(conv, "r_time")
+        self._say(sender, conv, "r_time")
+
+    def _step_r_time(self, sender, conv, text, media_url, media_type):
+        at = parse_time(text)
+        if not at:
+            self._retry(sender, conv, "r_time")
+            return
+        rem = {**conv.pop("new_reminder", {}), "time": at}
+        self._save_reminder(sender, conv, rem)
+        self._go(conv, "patient_menu")
+        self._say(sender, conv, "patient_menu")
+
+    def _save_reminder(self, sender: str, conv: dict, rem: dict) -> None:
+        lang = conv["lang"]
+        rem.update(lang=lang, last=self.services.clock())
+        if rem["kind"] == "daily":
+            rem["date"] = datetime.fromtimestamp(rem["last"]).date().isoformat()
+        self._reminders(sender).append(rem)
+        values = {"what": rem["what"], "time": show_time(rem["time"], lang), "weeks": rem.get("weeks"),
+                  "date": bs.display_date(rem.get("date"), lang)}
+        self._say(sender, conv, f"r_saved_{rem['kind']}", **values)
+
+    def _offer_report_reminder(self, sender: str, conv: dict, document: str) -> None:
+        """After explaining a report, offer to remind the person of a dated visit it mentions."""
+        try:
+            found = self._slow(self.services.find_appointments, document, conv["lang"]) or []
+        except Exception:
+            logger.warning("Could not look for dates in a report")
+            return
+        today = date.today().isoformat()
+        upcoming = sorted((a for a in found if a.get("what") and (a.get("date") or "") >= today),
+                          key=lambda a: a["date"])
+        if not upcoming:
+            return
+        visit = upcoming[0]
+        conv["offer_reminder"] = {"what": visit["what"][:80], "kind": "once", "date": visit["date"],
+                                  "time": parse_time(visit.get("time") or "") or "09:00"}
+        self._go(conv, "r_offer")
+        self._say(sender, conv, "r_offer", what=visit["what"][:80],
+                  date=bs.display_date(visit["date"], conv["lang"]))
+
+    def _step_r_offer(self, sender, conv, text, media_url, media_type):
+        offer = conv.pop("offer_reminder", None)
+        self._go(conv, "explain_input")
+        if offer and is_yes(text):
+            self._save_reminder(sender, conv, offer)
+        elif offer and is_no(text):
+            self._say(sender, conv, "r_off")
+        else:
+            # Not an answer to the offer: treat it as the next report or question.
+            self._step_explain_input(sender, conv, text, media_url, media_type)
+
+    def _reminder_fires(self, rem: dict, day: date) -> list:
+        """The (moment, message) pairs for one occurrence of a reminder."""
+        at = datetime.combine(day, datetime.strptime(rem["time"], "%H:%M").time())
+        if rem["kind"] == "daily":
+            return [(at, "r_due_daily")]
+        evening = datetime.combine(day - timedelta(days=1), datetime.strptime(EVENING_BEFORE, "%H:%M").time())
+        morning = min(at.replace(hour=7, minute=0), at - timedelta(hours=1))
+        return [(evening, "r_due_tomorrow"), (morning, "r_due_today")]
+
+    def _send_due_reminders(self, now: float) -> None:
+        now_dt = datetime.fromtimestamp(now)
+        for sender, reminders in list(self.store.data.get("reminders", {}).items()):
+            keep = []
+            for rem in reminders:
+                day = date.fromisoformat(rem["date"])
+                last = datetime.fromtimestamp(rem.get("last", now))
+                done = False
+                for _ in range(400):  # catches up after the bot was off; bounded
+                    fires = self._reminder_fires(rem, day)
+                    for moment, key in fires:
+                        if last < moment <= now_dt:
+                            if (now_dt - moment).total_seconds() <= REMINDER_LATE_SECONDS:
+                                lang = rem.get("lang") or "en"
+                                self.services.send(sender, TEXT[lang][key].format(
+                                    what=rem["what"], time=show_time(rem["time"], lang)))
+                            last = moment
+                    if max(m for m, _ in fires) > now_dt:
+                        break
+                    if rem["kind"] == "daily":
+                        day += timedelta(days=1)
+                    elif rem["kind"] == "weeks":
+                        day += timedelta(weeks=rem.get("weeks") or 1)
+                    else:
+                        done = True
+                        break
+                rem["date"], rem["last"] = day.isoformat(), last.timestamp()
+                if not done:
+                    keep.append(rem)
+            if keep:
+                self.store.data["reminders"][sender] = keep
+            else:
+                self.store.data["reminders"].pop(sender, None)
 
     # -- volunteers ----------------------------------------------------------
 
@@ -1837,6 +2153,7 @@ class Bot:
         with self.store.lock:
             data["conversations"].pop(sender, None)
             data["donors"].pop(sender, None)
+            data.setdefault("reminders", {}).pop(sender, None)
             for role in PROFILE_QUESTIONS:
                 data["profiles"].pop(f"{role}:{sender}", None)
             for ref in [r for r, e in data["pending"].items() if e["sender"] == sender]:
@@ -1867,6 +2184,7 @@ class Bot:
 
     def _tick(self) -> None:
         now = self.services.clock()
+        self._send_due_reminders(now)
         today = date.today().isoformat()
         data = self.store.data
         for entry in data["approved"].values():

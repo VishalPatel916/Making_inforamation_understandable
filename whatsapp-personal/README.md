@@ -26,7 +26,13 @@ To keep that chance low, the bridge:
 - No emojis: they are removed from everything the bot sends on WhatsApp, including the
   shared action card. The website and Telegram keep them.
 - Summaries are clean cards: a bold heading, then `Blood group: *B+*` lines with bold values.
-- The first message is a welcome in English, Hindi and Telugu, followed by a language poll.
+- The first message is a welcome card image (`assets/welcome.png`: the logo, "Blood
+  Warriors" and a tagline in English, Hindi and Telugu) with a short welcome as its caption,
+  followed by a language poll. To change the card, edit `assets/welcome-card.html` and run
+  `node whatsapp-personal/make-welcome.js`.
+- Summaries, the action card and new requests for volunteers sit behind WhatsApp's quote
+  bar (`> `) with a bold title, so they read as cards. Volunteers see **APPROVE P1** /
+  **REJECT P1** in bold.
 - When the bot asks where someone is, it sends numbered steps for sharing a location (in
   their language, with the iPhone **+** button mentioned too) and a poll of the cities with
   the most hospitals in `backend/hospitals.csv`. One tap on a city is enough. A pasted

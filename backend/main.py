@@ -2744,8 +2744,9 @@ def bot_transcribe(audio: bytes, mime_type: str) -> str:
     response, _ = generate_with_fallback(get_gemini_client(), [
         genai_types.Part.from_bytes(data=audio, mime_type=mime_type),
         "Write down exactly what is said in this voice note, in the script of the language "
-        "spoken (English, Hindi or Telugu). Return only those words. If it is silent or "
-        "unclear, return nothing.",
+        "spoken (English, Hindi or Telugu). Write every number as digits (2, not two, do or "
+        "రెండు; phone numbers as 10 digits) and blood groups as A+, B-, O+, AB+ and so on. "
+        "Return only those words. If it is silent or unclear, return nothing.",
     ], fast=True)
     return (response.text or "").strip()
 
@@ -2771,6 +2772,36 @@ def bot_answer(text: str, language: str) -> str:
     )
     response, _ = generate_with_fallback(client, prompt)
     return (response.text or "").strip()
+
+
+class ReportVisit(BaseModel):
+    what: str = Field(description="Short name of the visit, e.g. 'Thalassemia OPD visit' or 'Blood transfusion'")
+    date: str = Field(description="YYYY-MM-DD")
+    time: str = Field("", description="24-hour HH:MM, or '' when the document gives no time")
+
+
+class ReportVisits(BaseModel):
+    visits: list[ReportVisit] = []
+
+
+def bot_find_appointments(text: str, language: str) -> list[dict]:
+    """Dated visits in a report (appointments, transfusions, tests) that the bot can offer to
+    remind the person about. Only what the document states; nothing is guessed."""
+    prompt = (
+        f"Today is {date.today().isoformat()}. List the appointments, hospital or OPD visits, "
+        "transfusions and tests in the document below that have a specific date today or later. "
+        "Use only dates the document states; if a weekday is given without a date, work out its "
+        "next date. Leave time empty when none is given. Write 'what' as a short phrase in "
+        f"{ {'hi': 'Hindi', 'te': 'Telugu'}.get(language, 'English') }. Return no visits if there are none.\n"
+        f"{USER_TEXT_RULE}\n\n" + user_block("DOCUMENT", text[:6000])
+    )
+    config = genai_types.GenerateContentConfig(response_mime_type="application/json", response_schema=ReportVisits)
+    try:
+        found = ReportVisits(**json.loads(quick_generate(prompt, config).text))
+    except Exception as exc:  # noqa: BLE001 - no reminder offer is the safe fallback
+        logger.warning("Could not read dates from a report: %s", str(exc)[:200])
+        return []
+    return [v.model_dump() for v in found.visits]
 
 
 def bot_record_response(request_id: str, donor: dict) -> bool:
@@ -2846,6 +2877,7 @@ def get_whatsapp_bot() -> whatsapp_bot.Bot:
                     transcribe=bot_transcribe,
                     extract_fields=bot_extract_fields,
                     answer=bot_answer,
+                    find_appointments=bot_find_appointments,
                     record_response=bot_record_response,
                     forget_responses=bot_forget_responses,
                     find_account=bot_find_account,

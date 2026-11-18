@@ -64,17 +64,21 @@ function languageMenu(lines, optionAt, options) {
   return {
     question: 'Choose your language / भाषा चुनें / భాష ఎంచుకోండి',
     options,
-    note: `*Blood Warriors*\n\n${welcome}`,
+    note: welcome.replace('Welcome to Blood Warriors', 'Welcome to *Blood Warriors*'),
+    image: 'welcome', // assets/welcome.png goes first, with the welcome as its caption
   };
 }
 
 // How every text message is cleaned up before it goes out:
 // - no emojis (the bot's texts and the shared action card use a few)
-// - the heading above a summary is bold
-// - "- Blood group: B+" summary lines become "Blood group: *B+*", a clean label/value card
+// - summaries become cards: a bold heading, then "Label: *value*" lines behind a quote bar
+// - the action card's ━━━ rules are dropped and its body sits behind a quote bar
+// - a new request for volunteers gets a bold title and a quoted body
 // - remaining dashes become real bullets, and no runs of blank lines
 function tidy(text) {
-  const lines = noEmoji(text).split('\n');
+  let lines = noEmoji(text).split('\n');
+  lines = actionCard(lines);
+  lines = volunteerRequest(lines);
   return lines
     .map((line, i) => {
       // "I understood:" right above a summary becomes its bold heading.
@@ -87,11 +91,36 @@ function tidy(text) {
 }
 
 const SUMMARY_LINE = /^\s*[-•]\s+([^:*\n]{1,40}):\s+(\S.*?)\s*$/;
+const RULE_LINE = /^\s*[━─]{5,}\s*$/;
 
 function cardLine(line) {
   const m = line.match(SUMMARY_LINE);
-  if (m) return m[2].includes('*') ? `${m[1]}: ${m[2]}` : `${m[1]}: *${m[2]}*`;
+  if (m) return `> ${m[1]}: ${m[2].includes('*') ? m[2] : `*${m[2]}*`}`;
   return line.replace(/^(\s*)- /, '$1• ');
+}
+
+const quote = l => (l.trim() && !l.startsWith('> ') ? `> ${l.trim()}` : l);
+
+// The shared action card draws its body between two ━━━ rules; WhatsApp shows a quote bar better.
+function actionCard(lines) {
+  const rules = lines.map((l, i) => (RULE_LINE.test(l) ? i : -1)).filter(i => i >= 0);
+  if (rules.length < 2) return lines;
+  const [from, to] = rules;
+  return lines
+    .map((l, i) => (i > from && i < to ? quote(l) : l))
+    .map((l, i) => (i === to ? '' : l)) // the closing rule becomes a blank line after the card
+    .filter((_, i) => i !== from);
+}
+
+// "New blood request P1" for volunteers: bold title, quoted details, then the reply line.
+function volunteerRequest(lines) {
+  if (!/^New blood request\b/i.test(lines[0] || '')) return lines;
+  let body = true;
+  return lines.map((l, i) => {
+    if (i === 0) return `*${l.trim()}*`;
+    if (!l.trim()) body = false;
+    return body ? quote(l) : l.replace(/\b(APPROVE|REJECT) (P\d+)\b/g, '*$1 $2*');
+  });
 }
 
 // Emoji (with skin tones, flags, keycaps and joined sequences), then the spaces they leave.

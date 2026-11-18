@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- Source of welcome.png, the first thing the WhatsApp bot sends.
+     Re-render with: node whatsapp-personal/make-welcome.js -->
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500&family=DM+Sans:wght@400;600&family=Noto+Sans+Devanagari:wght@400&family=Noto+Sans+Telugu:wght@400&display=swap">
+<style>
+  * { margin: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1080px; }
+  body {
+    background: #F6F2EC;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: 'DM Sans', 'Noto Sans Devanagari', 'Noto Sans Telugu', sans-serif;
+    color: #1E1A17;
+  }
+  .logo { width: 400px; height: 400px; object-fit: contain; }
+  h1 { font-family: 'Fraunces', Georgia, serif; font-weight: 500; font-size: 104px; letter-spacing: -2px; margin-top: 18px; }
+  .rule { width: 120px; height: 4px; background: #A3202A; border-radius: 2px; margin: 36px 0 34px; }
+  .tag { font-size: 40px; line-height: 1.5; color: #5F574F; text-align: center; }
+  .tag.en { color: #1E1A17; font-weight: 600; }
+</style>
+</head>
+<body>
+  <img class="logo" src="logo.png" alt="">
+  <h1>Blood Warriors</h1>
+  <div class="rule"></div>
+  <p class="tag en">Blood, when it’s needed.</p>
+  <p class="tag">खून, जब ज़रूरत हो।</p>
+  <p class="tag">అవసరమైనప్పుడు రక్తం.</p>
+</body>
+</html>

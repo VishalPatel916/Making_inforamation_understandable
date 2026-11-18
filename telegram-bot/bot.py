@@ -142,6 +142,7 @@ bot = whatsapp_bot.Bot(
         transcribe=main.bot_transcribe,
         extract_fields=main.bot_extract_fields,
         answer=main.bot_answer,
+        find_appointments=main.bot_find_appointments,
         record_response=main.bot_record_response,
         forget_responses=main.bot_forget_responses,
         find_account=main.bot_find_account,

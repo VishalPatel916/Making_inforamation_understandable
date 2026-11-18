@@ -42,14 +42,9 @@ test('emojis are removed, Hindi and Telugu letters are kept', () => {
   assert.strictEqual(tidy('🙏 బ్లడ్ వారియర్స్‌కు స్వాగతం'), 'బ్లడ్ వారియర్స్‌కు స్వాగతం');
 });
 
-test('a summary becomes a card: bold heading, bold values', () => {
-  assert.strictEqual(tidy('I understood:\n- Blood group: B+\n- Units: 2'), '*I understood:*\nBlood group: *B+*\nUnits: *2*');
-});
-
-test('the language menu becomes a welcome and a language poll', () => {
+test('the language menu becomes a language poll with all three options', () => {
   const m = asMenu('🙏 Welcome to Blood Warriors. Choose your language:\n🙏 ब्लड वॉरियर्स में स्वागत है। अपनी भाषा चुनें:\n\n1. English\n2. हिंदी\n3. తెలుగు');
   assert.deepStrictEqual(m.options, ['English', 'हिंदी', 'తెలుగు']);
-  assert.strictEqual(m.note, '*Blood Warriors*\n\nWelcome to Blood Warriors.\nब्लड वॉरियर्स में स्वागत है।');
 });
 
 test('map links give coordinates; plain numbers do not', () => {
@@ -69,4 +64,20 @@ test('the location question: steps in the right language, then a city poll', () 
   assert.deepStrictEqual(m.answers, ['Hyderabad', 'Delhi']);
   const again = locationMenu('location_unknown', 'en', 'I could not find that place. Please send your location.', ['A', 'B']);
   assert.match(again.note, /^I could not find that place\. Please send your location\.\n\n\*Share your location\*/);
+});
+
+test('first message: the welcome card image with a bold welcome caption', () => {
+  const m = asMenu('🙏 Welcome to Blood Warriors. Choose your language:\n🙏 ब्लड वॉरियर्स में स्वागत है। अपनी भाषा चुनें:\n\n1. English\n2. हिंदी\n3. తెలుగు');
+  assert.strictEqual(m.image, 'welcome');
+  assert.strictEqual(m.note, 'Welcome to *Blood Warriors*.\nब्लड वॉरियर्स में स्वागत है।');
+});
+
+test('summaries and the action card sit behind a quote bar', () => {
+  assert.strictEqual(tidy('I understood:\n- Blood group: B+\n- Units: 2'), '*I understood:*\n> Blood group: *B+*\n> Units: *2*');
+  assert.strictEqual(tidy('*URGENT*\n━━━━━━━\n*Group:* B+\n━━━━━━━\nStatus: READY'), '*URGENT*\n> *Group:* B+\n\nStatus: READY');
+});
+
+test('a new request for volunteers: bold title, quoted details, bold reply commands', () => {
+  assert.strictEqual(tidy('🩸 New blood request P1\nB+, 2 unit(s)\nApollo\n\nReply APPROVE P1 or REJECT P1'),
+    '*New blood request P1*\n> B+, 2 unit(s)\n> Apollo\n\nReply *APPROVE P1* or *REJECT P1*');
 });

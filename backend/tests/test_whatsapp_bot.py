@@ -1071,3 +1071,109 @@ def test_bridge_cities_group_delhi_and_match_typed_places():
     assert 2 <= len(cities) <= 8 and "Delhi" in cities and not any("Delhi" in c and c != "Delhi" for c in cities)
     hospitals = wb.load_hospitals()
     assert all(wb.place_from_text(hospitals, city) for city in cities)  # a tapped city is always found
+
+
+@pytest.mark.parametrize("said, units", [
+    ("2", 2), ("two units", 2), ("do unit", 2), ("दो यूनिट", 2), ("రెండు యూనిట్లు", 2),
+    ("मुझे तीन यूनिट चाहिए", 3), ("I dont know what to do now please help me out", None),
+])
+def test_units_can_be_said_in_words(said, units):
+    assert wb.parse_units(said) == units
+
+
+@pytest.mark.parametrize("said, group", [
+    ("b plus", "B+"), ("बी पॉजिटिव", "B+"), ("ओ नेगेटिव", "O-"), ("బి పాజిటివ్", "B+"),
+    ("ఓ నెగటివ్", "O-"), ("एबी पॉजिटिव", "AB+"), ("ए पॉजिटिव", "A+"),
+])
+def test_blood_group_can_be_said_aloud(said, group):
+    assert wb.spoken_blood_group(said) == group
+
+
+# -- reminders ---------------------------------------------------------------
+
+from datetime import datetime, time as dtime  # noqa: E402
+
+
+def at(day, hh, mm=0):
+    return datetime.combine(day, dtime(hh, mm)).timestamp()
+
+
+def to_patient_menu(h, sender=FAMILY):
+    h.start(sender)
+    h.say(sender, "1")
+    return h.say(sender, location=NEAR_RAINBOW)
+
+
+@pytest.mark.parametrize("said, hhmm", [
+    ("8 am", "08:00"), ("8:30 pm", "20:30"), ("17:30", "17:30"), ("सुबह 8", "08:00"),
+    ("రాత్రి 9", "21:00"), ("12 am", "00:00"), ("25:00", None), ("tomorrow", None),
+])
+def test_times_people_type_or_say(said, hhmm):
+    assert wb.parse_time(said) == hhmm
+
+
+def test_daily_medicine_reminder_with_safety_line(h):
+    today = date.today()
+    h.time = at(today, 6)
+    assert "3. My reminders" in to_patient_menu(h)[-1]
+    assert "no reminders yet" in h.say(FAMILY, "3")[0]
+    assert "What should I remind you about" in h.say(FAMILY, "1")[0]
+    assert "How often" in h.say(FAMILY, "Folvite tablet")[0]
+    assert "At what time" in h.say(FAMILY, "1")[0]
+    assert "every day at 8:00 am" in h.say(FAMILY, "8 am")[0]
+
+    h.sent.clear(); h.time = at(today, 8, 1); h.bot.tick()
+    assert h.to(FAMILY) == ["Reminder: *Folvite tablet* (8:00 am).\nTake only as your doctor advised."]
+    h.sent.clear(); h.bot.tick()
+    assert h.to(FAMILY) == []  # not twice
+    h.sent.clear(); h.time = at(today + timedelta(days=1), 8, 2); h.bot.tick()
+    assert len(h.to(FAMILY)) == 1  # and again the next day
+
+    assert "Folvite tablet: every day at 8:00 am" in h.say(FAMILY, "reminders")[0]
+
+
+def test_appointment_reminds_the_evening_before_and_on_the_day(h):
+    today = date.today()
+    h.time = at(today, 9)
+    to_patient_menu(h)
+    h.say(FAMILY, "3"); h.say(FAMILY, "1"); h.say(FAMILY, "OPD visit"); h.say(FAMILY, "2")
+    h.say(FAMILY, "tomorrow")
+    assert "and the evening before" in h.say(FAMILY, "10 am")[0]
+
+    h.sent.clear(); h.time = at(today, 18, 1); h.bot.tick()
+    assert h.to(FAMILY) == ["Reminder: *OPD visit* tomorrow at 10:00 am."]
+    h.sent.clear(); h.time = at(today + timedelta(days=1), 7, 1); h.bot.tick()
+    assert h.to(FAMILY) == ["Reminder: *OPD visit* today at 10:00 am."]
+    assert FAMILY not in h.bot.store.data["reminders"]  # a one-time reminder ends there
+
+
+def test_every_few_weeks_moves_on_to_the_next_transfusion(h):
+    today = date.today()
+    h.time = at(today, 9)
+    to_patient_menu(h)
+    h.say(FAMILY, "3"); h.say(FAMILY, "1"); h.say(FAMILY, "Transfusion"); h.say(FAMILY, "3")
+    h.say(FAMILY, "3")  # every 3 weeks
+    h.say(FAMILY, "tomorrow")
+    h.say(FAMILY, "9 am")
+    h.time = at(today + timedelta(days=1), 8, 30); h.bot.tick()
+    rem = h.bot.store.data["reminders"][FAMILY][0]
+    assert rem["date"] == (today + timedelta(days=1, weeks=3)).isoformat()
+
+
+def test_explained_report_offers_a_reminder_for_its_date(h):
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    h.bot.services.find_appointments = lambda text, lang: [{"what": "Thalassemia OPD", "date": tomorrow, "time": "09:00"}]
+    to_patient_menu(h)
+    h.say(FAMILY, "2")
+    replies = h.say(FAMILY, "my report text")
+    assert "Shall I remind you" in replies[-1]
+    assert "Thalassemia OPD" in h.say(FAMILY, "1")[0]
+    assert h.bot.store.data["reminders"][FAMILY][0]["date"] == tomorrow
+
+
+def test_delete_also_removes_reminders(h):
+    h.time = at(date.today(), 6)
+    to_patient_menu(h)
+    h.say(FAMILY, "3"); h.say(FAMILY, "1"); h.say(FAMILY, "Folvite"); h.say(FAMILY, "1"); h.say(FAMILY, "8 am")
+    h.say(FAMILY, "delete"); h.say(FAMILY, "1")
+    assert FAMILY not in h.bot.store.data["reminders"]

@@ -13,8 +13,16 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const qrcode = require('qrcode-terminal');
-const { Client, LocalAuth, Poll } = require('whatsapp-web.js');
+const { Client, LocalAuth, MessageMedia, Poll } = require('whatsapp-web.js');
 const { asMenu, tidy, locationMenu, mapsCoordinates, shortMapsLink } = require('./format');
+
+// Images the bot can send. welcome.png is made by make-welcome.js from assets/welcome-card.html.
+const IMAGES = {};
+try {
+  IMAGES.welcome = MessageMedia.fromFilePath(path.join(__dirname, 'assets', 'welcome.png'));
+} catch (_) {
+  console.error('assets/welcome.png is missing: the first message goes out as text only.');
+}
 
 const ROOT = path.resolve(__dirname, '..');
 loadEnv(path.join(ROOT, 'backend', '.env'));
@@ -58,13 +66,73 @@ client.on('code', code => {
   console.log(`\nOn the bot phone open WhatsApp > Settings > Linked devices > Link a device >` +
     ` "Link with phone number instead", and type this code:\n\n    ${code}\n`);
 });
-client.on('authenticated', () => console.log('Linked. Loading chats...'));
-client.on('auth_failure', m => console.error('Login failed:', m, '- delete whatsapp-personal/.wwebjs_auth and scan again.'));
-client.on('ready', () => {
-  ready = true;
-  console.log(`Bot is live. Backend: ${BACKEND_URL}. ` +
-    (ALLOWED.size ? `Answering only: ${[...ALLOWED].join(', ')}` : 'Answering anyone who writes first.'));
+client.on('authenticated', () => {
+  console.log('Linked. Loading chats...');
+  watchConnection();
 });
+client.on('auth_failure', m => console.error('Login failed:', m, '- delete whatsapp-personal/.wwebjs_auth and scan again.'));
+client.on('loading_screen', percent => console.log(`Loading WhatsApp: ${percent}%`));
+// Errors inside whatsapp-web.js's own startup are otherwise silent.
+process.on('unhandledRejection', e => console.error('WhatsApp startup error:', e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : e));
+client.on('ready', () => goLive());
+
+function goLive(how = '') {
+  if (ready) return;
+  ready = true;
+  console.log(`Bot is live${how}. Backend: ${BACKEND_URL}. ` +
+    (ALLOWED.size ? `Answering only: ${[...ALLOWED].join(', ')}` : 'Answering anyone who writes first.'));
+}
+
+// When 'ready' is skipped, whatsapp-web.js also stopped before hooking up incoming messages,
+// so the bot could send but never hear anything. Do those last startup steps here (the same
+// ones the library runs just before 'ready'), logging whichever one fails.
+async function finishStartup() {
+  const lib = path.join(require.resolve('whatsapp-web.js'), '..', 'src');
+  const page = client.pupPage;
+  try {
+    const injected = await page.evaluate(() => typeof window.WWebJS !== 'undefined');
+    if (!injected) await page.evaluate(require(path.join(lib, 'util', 'Injected', 'Utils')).LoadUtils);
+  } catch (e) {
+    console.error('Could not load WhatsApp helpers:', e.message);
+  }
+  try {
+    const ClientInfo = require(path.join(lib, 'structures', 'ClientInfo'));
+    client.info = new ClientInfo(client, await page.evaluate(() => {
+      const me = window.require('WAWebUserPrefsMeUser');
+      return { ...window.require('WAWebConnModel').Conn.serialize(), wid: me.getMaybeMePnUser() || me.getMaybeMeLidUser() };
+    }));
+  } catch (e) {
+    console.error('Could not read the linked account (not needed to reply):', e.message);
+  }
+  try {
+    const InterfaceController = require(path.join(lib, 'util', 'InterfaceController'));
+    client.interface = new InterfaceController(client);
+    await client.attachEventListeners();
+    console.log('Incoming messages hooked up.');
+  } catch (e) {
+    console.error('Could not hook up incoming messages:', e.message);
+  }
+}
+
+// After some WhatsApp Web updates the 'ready' event never fires although the connection
+// works. Check the connection every 5 seconds and go live once WhatsApp says CONNECTED.
+let watching = null;
+function watchConnection() {
+  if (watching) return;
+  let checks = 0;
+  watching = setInterval(async () => {
+    if (ready) { clearInterval(watching); watching = null; return; }
+    checks += 1;
+    try {
+      const state = await client.getState();
+      if (state === 'CONNECTED') {
+        await finishStartup();
+        return goLive(' (connected; WhatsApp skipped its ready signal)');
+      }
+      if (checks % 6 === 0) console.log(`Still waiting for WhatsApp (state: ${state || 'starting'})...`);
+    } catch (_) { /* the page is still loading */ }
+  }, 5000);
+}
 client.on('disconnected', reason => {
   ready = false;
   console.error('WhatsApp logged out:', reason, '- restart the bridge to link again.');
@@ -225,7 +293,12 @@ async function send(to, text, extra = {}) {
     await client.sendMessage(chatId, tidy(text));
     return [200, 'sent'];
   }
-  if (menu.note) {
+  const image = menu.image && IMAGES[menu.image];
+  if (image) {
+    // The welcome card, with the welcome text as its caption.
+    await client.sendMessage(chatId, image, { caption: tidy(menu.note || '') });
+    await sleep(800);
+  } else if (menu.note) {
     await client.sendMessage(chatId, tidy(menu.note));
     await sleep(600);
   }
