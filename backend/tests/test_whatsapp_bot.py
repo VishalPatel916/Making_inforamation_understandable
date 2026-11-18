@@ -971,3 +971,103 @@ def test_meta_media_is_fetched_by_id(meta_env, monkeypatch):
     assert urls[-1] == "https://lookaside.example/file?id=M1"
     with pytest.raises(ValueError):
         wb.meta_fetch_media("https://elsewhere.example/x")
+
+
+@pytest.fixture
+def bridge_env(monkeypatch):
+    monkeypatch.setenv("WHATSAPP_BRIDGE_URL", "http://127.0.0.1:3001/")
+    monkeypatch.setenv("WHATSAPP_BRIDGE_SECRET", "bridge-secret-123456")
+
+
+def test_bridge_webhook_checks_secret_and_passes_messages_on(bridge_env, monkeypatch):
+    seen = []
+
+    class FakeBot:
+        def handle_message(self, *args):
+            seen.append(args)
+
+    monkeypatch.setattr(main, "get_whatsapp_bot", lambda: FakeBot())
+    client = TestClient(main.app)
+    message = {"sender": FAMILY, "text": "hi", "message_id": "m1"}
+    assert client.post("/whatsapp/personal", json=message, headers={"X-Bridge-Secret": "nope"}).status_code == 403
+    assert client.post("/whatsapp/personal", json=message).status_code == 403
+
+    ok = {"X-Bridge-Secret": "bridge-secret-123456"}
+    assert client.post("/whatsapp/personal", json={**message, "sender": "+91 98765"}, headers=ok).status_code == 400
+    assert client.post("/whatsapp/personal", json={**message, "media_id": "../x"}, headers=ok).status_code == 400
+    assert client.post("/whatsapp/personal", json=message, headers=ok).status_code == 200
+    photo = {"sender": FAMILY, "media_id": "abc-123", "media_type": "image/jpeg", "message_id": "m2"}
+    assert client.post("/whatsapp/personal", json=photo, headers=ok).status_code == 200
+    assert seen == [
+        (FAMILY, "hi", "", "", "", "", "m1"),
+        (FAMILY, "", "http://127.0.0.1:3001/media/abc-123", "image/jpeg", "", "", "m2"),
+    ]
+
+
+def test_bridge_webhook_is_off_without_settings(monkeypatch):
+    monkeypatch.delenv("WHATSAPP_BRIDGE_URL", raising=False)
+    monkeypatch.delenv("WHATSAPP_BRIDGE_SECRET", raising=False)
+    response = TestClient(main.app).post("/whatsapp/personal", json={"sender": FAMILY, "text": "hi"})
+    assert response.status_code == 503
+
+
+def test_bridge_send_posts_each_part_with_the_secret(bridge_env, monkeypatch):
+    calls = []
+
+    class Ok:
+        ok, status_code, text = True, 200, "sent"
+
+    monkeypatch.setattr(wb.requests, "post", lambda url, **kw: calls.append((url, kw)) or Ok())
+    wb.bridge_send(FAMILY, "line\n" * 1000)
+    assert len(calls) > 1
+    url, kw = calls[0]
+    assert url == "http://127.0.0.1:3001/send"
+    assert kw["headers"] == {"X-Bridge-Secret": "bridge-secret-123456"} and kw["json"]["to"] == FAMILY
+
+
+def test_bridge_send_stops_when_the_bridge_refuses(bridge_env, monkeypatch):
+    calls = []
+
+    class Refused:
+        ok, status_code, text = False, 403, "has not messaged the bot"
+
+    monkeypatch.setattr(wb.requests, "post", lambda url, **kw: calls.append(url) or Refused())
+    wb.bridge_send(DONOR, "line\n" * 1000)
+    assert len(calls) == 1
+
+
+def test_bridge_media_only_comes_from_the_bridge(bridge_env, monkeypatch):
+    class Reply:
+        content = b"photo"
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr(wb.requests, "get", lambda url, **kw: Reply())
+    assert wb.bridge_fetch_media("http://127.0.0.1:3001/media/abc") == b"photo"
+    with pytest.raises(ValueError):
+        wb.bridge_fetch_media("http://evil.example/media/abc")
+
+
+def test_bridge_location_question_goes_out_with_cities(bridge_env, monkeypatch):
+    calls = []
+
+    class Ok:
+        ok, status_code, text = True, 200, "sent"
+
+    monkeypatch.setattr(wb, "_bridge_cities", ["Hyderabad", "Delhi", "Mumbai"])
+    monkeypatch.setattr(wb.requests, "post", lambda url, **kw: calls.append(kw["json"]) or Ok())
+    wb.bridge_send(FAMILY, wb.TEXT["hi"]["ask_location"])
+    wb.bridge_send(FAMILY, wb.TEXT["en"]["location_unknown"])
+    wb.bridge_send(FAMILY, "Thank you.")
+    assert [(c.get("kind"), c.get("lang")) for c in calls] == [
+        ("ask_location", "hi"), ("location_unknown", "en"), (None, None)]
+    assert calls[0]["choices"] == ["Hyderabad", "Delhi", "Mumbai"]
+
+
+def test_bridge_cities_group_delhi_and_match_typed_places():
+    wb._bridge_cities = None
+    cities = wb.bridge_cities()
+    assert 2 <= len(cities) <= 8 and "Delhi" in cities and not any("Delhi" in c and c != "Delhi" for c in cities)
+    hospitals = wb.load_hospitals()
+    assert all(wb.place_from_text(hospitals, city) for city in cities)  # a tapped city is always found

@@ -2830,7 +2830,9 @@ def get_whatsapp_bot() -> whatsapp_bot.Bot:
     with _bot_lock:
         if _bot is None:
             volunteers = os.getenv("WHATSAPP_VOLUNTEERS", "")
-            if meta_configured():
+            if bridge_configured():
+                send, fetch_media = whatsapp_bot.bridge_send, whatsapp_bot.bridge_fetch_media
+            elif meta_configured():
                 send, fetch_media = whatsapp_bot.meta_send, whatsapp_bot.meta_fetch_media
             else:
                 sandbox_number = os.environ["TWILIO_WHATSAPP_FROM"]
@@ -2863,6 +2865,11 @@ def get_whatsapp_bot() -> whatsapp_bot.Bot:
 def meta_configured() -> bool:
     """Meta's WhatsApp Cloud API is used when its settings are in .env; otherwise Twilio."""
     return all(os.getenv(name) for name in ("META_WHATSAPP_TOKEN", "META_PHONE_NUMBER_ID", "META_APP_SECRET"))
+
+
+def bridge_configured() -> bool:
+    """The personal-number bridge is used when its settings are in .env; it wins over Meta and Twilio."""
+    return all(os.getenv(name) for name in ("WHATSAPP_BRIDGE_URL", "WHATSAPP_BRIDGE_SECRET"))
 
 
 def _run_bot_timers(bot: whatsapp_bot.Bot) -> None:
@@ -2924,6 +2931,36 @@ async def whatsapp_meta_webhook(request: Request, background: BackgroundTasks):
     for m in whatsapp_bot.meta_messages(payload):
         background.add_task(get_whatsapp_bot().handle_message, m["sender"], m["text"], m["media_url"],
                             m["media_type"], m["latitude"], m["longitude"], m["message_id"])
+    return {"status": "ok"}
+
+
+class BridgeMessage(BaseModel):
+    sender: str = Field(min_length=1, max_length=64)
+    text: str = Field("", max_length=10000)
+    media_id: str = Field("", max_length=64)
+    media_type: str = Field("", max_length=100)
+    latitude: str = Field("", max_length=32)
+    longitude: str = Field("", max_length=32)
+    message_id: str = Field("", max_length=200)
+
+
+@app.post("/whatsapp/personal", include_in_schema=False)
+def whatsapp_personal_webhook(message: BridgeMessage, background: BackgroundTasks,
+                              x_bridge_secret: str = Header("")):
+    """whatsapp-personal/bridge.js calls this for each message sent to the linked number."""
+    if not bridge_configured():
+        raise HTTPException(status_code=503, detail="The WhatsApp bridge is not configured. See whatsapp-personal/README.md.")
+    if not secrets.compare_digest(x_bridge_secret.encode(), os.environ["WHATSAPP_BRIDGE_SECRET"].encode()):
+        raise HTTPException(status_code=403, detail="This request did not come from the WhatsApp bridge.")
+    if not re.fullmatch(r"whatsapp:\+\d{6,15}", message.sender):
+        raise HTTPException(status_code=400, detail="sender must look like whatsapp:+919876543210.")
+    media_url = ""
+    if message.media_id:
+        if not re.fullmatch(r"[A-Za-z0-9-]+", message.media_id):
+            raise HTTPException(status_code=400, detail="Bad media_id.")
+        media_url = f"{whatsapp_bot.bridge_url()}/media/{message.media_id}"
+    background.add_task(get_whatsapp_bot().handle_message, message.sender, message.text, media_url,
+                        message.media_type, message.latitude, message.longitude, message.message_id)
     return {"status": "ok"}
 
 
