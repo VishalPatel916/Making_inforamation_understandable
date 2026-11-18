@@ -1,0 +1,17 @@
+{
+  "name": "blood-warriors-whatsapp-personal",
+  "private": true,
+  "description": "Runs the Blood Warriors WhatsApp bot on an ordinary WhatsApp number linked by QR code.",
+  "main": "bridge.js",
+  "scripts": {
+    "start": "node bridge.js",
+    "test": "node --test format.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "qrcode-terminal": "0.12.0",
+    "whatsapp-web.js": "1.34.8"
+  }
+}

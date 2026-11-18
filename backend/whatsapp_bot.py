@@ -694,6 +694,84 @@ def meta_fetch_media(url: str) -> bytes:
 
 
 # ---------------------------------------------------------------------------
+# Talking to the personal-number bridge (whatsapp-personal/bridge.js): an ordinary
+# WhatsApp number linked by QR code, no Twilio or Meta account needed
+# ---------------------------------------------------------------------------
+
+def bridge_url() -> str:
+    return os.environ["WHATSAPP_BRIDGE_URL"].rstrip("/")
+
+
+def bridge_headers() -> dict:
+    return {"X-Bridge-Secret": os.environ["WHATSAPP_BRIDGE_SECRET"]}
+
+
+def bridge_location_prompt(body: str) -> tuple[str, str]:
+    """(kind, language) when the bot is asking where someone is, else ("", "").
+    The bridge then shows clear steps for sharing a location and a tap-to-choose city poll."""
+    for lang, texts in TEXT.items():
+        for kind in ("ask_location", "location_unknown"):
+            if body.startswith(texts[kind]):
+                return kind, lang
+    return "", ""
+
+
+_bridge_cities: Optional[list[str]] = None
+
+
+def bridge_cities(limit: int = 8) -> list[str]:
+    """The cities with the most hospitals in our list, for the location poll.
+    Delhi's districts count as one "Delhi": a typed "Delhi" matches them all."""
+    global _bridge_cities
+    if _bridge_cities is None:
+        counts: dict[str, int] = {}
+        for h in load_hospitals():
+            city = "Delhi" if "delhi" in h["city"].casefold() else h["city"]
+            counts[city] = counts.get(city, 0) + 1
+        _bridge_cities = [c for c, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))][:limit]
+    return _bridge_cities
+
+
+def bridge_send(to: str, body: str) -> None:
+    kind, lang = bridge_location_prompt(body)
+    if kind and len(bridge_cities()) >= 2:
+        try:
+            response = requests.post(f"{bridge_url()}/send", headers=bridge_headers(), timeout=30,
+                                     json={"to": to, "text": body, "kind": kind, "lang": lang,
+                                           "choices": bridge_cities()})
+        except requests.RequestException as e:
+            logger.warning("WhatsApp bridge is not reachable: %s", type(e).__name__)
+            return
+        if not response.ok:
+            logger.warning("WhatsApp bridge send failed with status %s: %s", response.status_code,
+                           response.text[:200])
+        return
+    for part in split_message(body):
+        try:
+            response = requests.post(f"{bridge_url()}/send", headers=bridge_headers(),
+                                     json={"to": to, "text": part}, timeout=30)
+        except requests.RequestException as e:
+            logger.warning("WhatsApp bridge is not reachable: %s", type(e).__name__)
+            return
+        if not response.ok:
+            # 403: that person never messaged the bot, so the bridge will not write to them first
+            logger.warning("WhatsApp bridge send failed with status %s: %s", response.status_code,
+                           response.text[:200])
+            if response.status_code == 403:
+                return
+
+
+def bridge_fetch_media(url: str) -> bytes:
+    if not url.startswith(f"{bridge_url()}/media/"):
+        raise ValueError("Media did not come from the WhatsApp bridge")
+    response = requests.get(url, headers=bridge_headers(), timeout=30)
+    response.raise_for_status()
+    if len(response.content) > MAX_MEDIA_BYTES:
+        raise ValueError("Media is too large")
+    return response.content
+
+
+# ---------------------------------------------------------------------------
 # Saved state
 # ---------------------------------------------------------------------------
 

@@ -44,3 +44,7 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
+
+# WhatsApp personal-number bridge: the saved login is as good as the phone's WhatsApp
+.wwebjs_auth/
+.wwebjs_cache/
